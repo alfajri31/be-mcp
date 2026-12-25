@@ -56,7 +56,6 @@ pub async fn process_request(request: McpRequest) -> Option<McpResponse> {
                 }
             ]
         })),
-        
         "tools/call" => {
             let params = request.params.as_ref();
 
