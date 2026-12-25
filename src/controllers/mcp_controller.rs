@@ -1,6 +1,7 @@
 use crate::app_state::AppState;
 use crate::dto::request::mcp_request::McpRequest;
 use crate::services::mcp_service;
+use crate::services::project_session_service;
 
 use axum::{
     Json,
@@ -26,7 +27,10 @@ pub async fn handle_mcp(
 
     // Buat session ketika initialize
     if is_initialize {
-        let session_id = app_state.project_sessions.create_session().await;
+        let session_id =
+            project_session_service::ProjectSessionStore::create_session(&app_state.pool)
+                .await
+                .expect("Failed to create MCP session");
 
         let header_name = HeaderName::from_static("mcp-session-id");
         let header_value = HeaderValue::from_str(&session_id).expect("Invalid MCP session ID");
