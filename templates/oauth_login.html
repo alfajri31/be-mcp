@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Owner Login</title>
+</head>
+<body>
+    <h1>OAuth Authorization</h1>
+    <p>Login untuk memberikan akses kepada aplikasi.</p>
+
+    <form method="POST" action="/authorize/login">
+        <input type="hidden" name="client_id" value="{{ client_id }}">
+        <input type="hidden" name="redirect_uri" value="{{ redirect_uri }}">
+        <input type="hidden" name="state" value="{{ state }}">
+        <input type="hidden" name="code_challenge" value="{{ code_challenge }}">
+        <input type="hidden" name="code_challenge_method" value="{{ code_challenge_method }}">
+        <input type="hidden" name="resource" value="{{ resource }}">
+        <input type="hidden" name="scope" value="{{ scope }}">
+
+        <div>
+            <label>Username</label>
+            <input type="text" name="username" required>
+        </div>
+
+        <div>
+            <label>Password</label>
+            <input type="password" name="password" required>
+        </div>
+
+        <button type="submit">Login</button>
+    </form>
+</body>
+</html>

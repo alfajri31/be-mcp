@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b23">
+  <meta name="description" content="Raden Muhammad Al Fajri — Software Engineer specializing in Java, Spring Boot, APIs, integrations, and reliable backend systems.">
+  <title>Raden Muhammad Al Fajri | Software Engineer</title>
+  <style>
+    :root{color-scheme:light;--ink:#15222b;--muted:#5d6c73;--line:#dce5e4;--paper:#f5f8f6;--white:#fff;--accent:#a9e8c4;--deep:#101b23;--width:1160px}
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;line-height:1.65}
+    a{color:inherit;text-decoration:none}
+    a:focus-visible{outline:3px solid #46a879;outline-offset:4px;border-radius:3px}
+    img{max-width:100%;display:block}
+    .wrap{width:min(calc(100% - 48px),var(--width));margin-inline:auto}
+    .skip{position:absolute;left:16px;top:-80px;background:var(--white);padding:12px;z-index:10}.skip:focus{top:12px}
+    header{background:var(--deep);color:#f6faf8}
+    nav{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:84px}
+    .brand{font-size:1.02rem;font-weight:750;letter-spacing:-.04em;white-space:nowrap}
+    .brand span{color:var(--accent)}
+    .navlinks{display:flex;align-items:center;gap:30px;font-size:.9rem;color:#d3dedc}
+    .navlinks a:hover,.footerlinks a:hover{color:var(--accent)}
+    .nav-contact{border:1px solid #63736f;border-radius:100px;padding:8px 17px;white-space:nowrap}
+    .hero{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(320px,.82fr);gap:70px;align-items:center;padding:74px 0 100px}
+    .eyebrow,.label{font-size:.78rem;font-weight:760;text-transform:uppercase;letter-spacing:.17em}
+    .eyebrow{display:flex;align-items:center;gap:12px;color:var(--accent)}
+    .eyebrow:before{content:"";width:24px;height:2px;background:var(--accent)}
+    h1,h2,h3,p{margin-top:0}
+    h1{font-size:clamp(3.2rem,6.9vw,6.2rem);line-height:1.03;letter-spacing:-.075em;margin:27px 0 28px;max-width:770px}
+    h1 em{font-style:normal;color:var(--accent)}
+    .lead{font-size:clamp(1.05rem,1.5vw,1.24rem);line-height:1.65;color:#c7d3d0;max-width:645px;margin-bottom:31px}
+    .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+    .button{display:inline-flex;align-items:center;justify-content:center;min-height:47px;padding:11px 21px;border:1px solid #74857d;border-radius:5px;font-size:.93rem;font-weight:700;transition:transform .2s,background .2s}
+    .button:hover{transform:translateY(-2px)}
+    .button.primary{background:var(--accent);color:var(--deep);border-color:var(--accent)}
+    .button.secondary{color:#f5faf7}
+    .portrait{position:relative;max-width:440px;justify-self:end;width:100%}
+    .portrait:before{content:"";position:absolute;inset:18px -17px -18px 18px;border:1px solid #759685;border-radius:5px}
+    .portrait img{position:relative;width:100%;height:auto;aspect-ratio:1/1;object-fit:contain;border-radius:5px;filter:saturate(.88)}
+    .portrait-note{position:absolute;bottom:15px;left:15px;background:rgba(16,27,35,.91);color:#fff;padding:11px 15px;font-size:.8rem;border-radius:3px}
+    section{padding:100px 0;scroll-margin-top:22px}
+    .section-top{display:grid;grid-template-columns:220px 1fr;gap:46px;align-items:start}
+    .label{color:#35755a;padding-top:11px}
+    h2{font-size:clamp(2.3rem,4.6vw,4rem);letter-spacing:-.065em;line-height:1.1;margin-bottom:24px}
+    .intro{font-size:1.19rem;color:#40525a;max-width:760px;line-height:1.7}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:49px}
+    .stat{background:var(--white);padding:27px 30px}.stat strong{display:block;font-size:2.15rem;letter-spacing:-.07em;line-height:1.1}.stat span{font-size:.88rem;color:var(--muted)}
+    .focus{background:#eaf1ed}
+    .focus-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}
+    .focus-card{min-height:260px;padding:30px;background:var(--white);border:1px solid #d8e4df;display:flex;flex-direction:column;justify-content:space-between}
+    .focus-card .index{font-size:.78rem;font-weight:800;color:#3c8060}.focus-card h3{font-size:1.35rem;letter-spacing:-.04em;line-height:1.25;margin:16px 0 9px}.focus-card p{font-size:.94rem;color:var(--muted);margin:0}
+    .experience-head{display:flex;justify-content:space-between;gap:30px;align-items:end;margin-bottom:38px}.experience-head p{max-width:320px;color:var(--muted);margin-bottom:0}
+    .timeline{border-top:1px solid var(--line)}
+    .job{display:grid;grid-template-columns:180px minmax(0,1fr);gap:35px;border-bottom:1px solid var(--line);padding:27px 0}
+    .job time{font-size:.89rem;color:#547068;font-weight:700;padding-top:5px}
+    .job h3{font-size:1.12rem;letter-spacing:-.03em;margin:0}.job .company{font-weight:700;color:#315e4e;margin:1px 0 7px;font-size:.93rem}.job p:last-child{margin-bottom:0;color:var(--muted);font-size:.95rem;max-width:800px}
+    .skills{background:var(--deep);color:#f5faf7}
+    .skills .label{color:var(--accent)}.skills .intro{color:#c2d1cb}
+    .skill-grid{display:grid;grid-template-columns:repeat(2,1fr);column-gap:60px;row-gap:27px;margin-top:44px}
+    .skill-row{border-top:1px solid #445550;padding-top:17px}.skill-row strong{display:block;margin-bottom:6px;font-size:.95rem}.skill-row span{color:#c8d4d0;font-size:.93rem}
+    .project-card{margin-top:32px;padding:30px;background:var(--white);border:1px solid var(--line);border-left:3px solid #42986d}.project-card h3{font-size:1.25rem;letter-spacing:-.03em;margin:0}.project-card p{color:var(--muted);max-width:820px;margin:12px 0 20px}.project-card a{font-weight:700;color:#276b4d;text-decoration:underline;text-underline-offset:4px}.project-card a:hover{color:#174e37}.project-head{display:flex;justify-content:space-between;align-items:center;gap:16px}.project-tag{font-size:.75rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#2d7553;background:#e7f4eb;padding:6px 10px;border-radius:100px}.project-links{display:flex;gap:22px;border-bottom:1px solid var(--line);padding-bottom:12px}.project-files{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;list-style:none;padding:0;margin:0 0 20px}.project-files li{border-bottom:1px solid var(--line)}.project-files a{display:flex;align-items:center;gap:12px;padding:13px 0;text-decoration:none}.project-files a:before{content:"▸";color:#42986d}.project-files a span{font-weight:400;color:var(--muted)}.project-repo-link{display:inline-block;margin-top:4px}
+    .education{background:#eaf1ed}.education-card{border-left:3px solid #42986d;padding:4px 0 4px 23px;margin-top:32px}.education-card h3{font-size:1.18rem;margin:0}.education-card p{margin:4px 0 0;color:var(--muted)}
+    .contact{padding:100px 0 110px}.contact-box{background:var(--accent);padding:clamp(35px,6vw,72px);display:grid;grid-template-columns:1.3fr .7fr;gap:30px;align-items:end}.contact-box .label{color:#245940}.contact-box h2{max-width:620px;margin:15px 0 13px}.contact-box p{max-width:580px;margin-bottom:0;color:#29453a}.contact-links{display:flex;flex-direction:column;align-items:flex-start;gap:13px;font-weight:740;overflow-wrap:anywhere}.contact-links a{text-decoration:underline;text-underline-offset:5px}
+    footer{background:var(--deep);color:#cfdbd6;padding:28px 0}.footer-inner{display:flex;justify-content:space-between;gap:20px;align-items:center;font-size:.86rem}.footerlinks{display:flex;gap:22px}
+    @media(max-width:820px){.hero{gap:34px;grid-template-columns:1.15fr .85fr;padding-top:50px}h1{font-size:clamp(3rem,7vw,4.8rem)}.section-top{grid-template-columns:1fr;gap:9px}.focus-grid{grid-template-columns:1fr 1fr}.focus-card{min-height:235px}.contact-box{grid-template-columns:1fr}}
+    @media(max-width:620px){.wrap{width:min(calc(100% - 34px),var(--width))}nav{min-height:70px}.navlinks{gap:15px}.navlinks a:not(.nav-contact){display:none}.hero{grid-template-columns:1fr;gap:36px;padding:44px 0 64px}h1{font-size:clamp(3.25rem,12vw,5rem);margin:21px 0}.portrait{justify-self:start;max-width:460px}section{padding:72px 0}.stats{grid-template-columns:1fr 1fr}.stat:last-child{grid-column:1/-1}.stat{padding:20px}.focus-grid,.skill-grid,.project-files{grid-template-columns:1fr}.focus-card{min-height:200px}.experience-head{display:block}.job{grid-template-columns:1fr;gap:4px;padding:23px 0}.job time{padding:0}.project-card{padding:22px}.project-head{align-items:flex-start;flex-direction:column}.project-files a{align-items:flex-start;flex-wrap:wrap;gap:4px 10px}.project-files a span{flex-basis:100%;padding-left:20px}.footer-inner{align-items:flex-start;flex-direction:column}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.button{transition:none}}
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap">
+      <nav aria-label="Main navigation">
+        <a class="brand" href="#top">AL FAJRI<span>.</span></a>
+        <div class="navlinks">
+          <a href="#about">About</a><a href="#experience">Experience</a><a href="#llm-lab">LLM Lab</a><a href="#skills">Expertise</a><a class="nav-contact" href="#contact">Get in touch</a>
+        </div>
+      </nav>
+      <div class="hero" id="top">
+        <div>
+          <div class="eyebrow">Software Engineer · Backend &amp; Integration</div>
+          <h1>Building software that <em>works beyond the demo.</em></h1>
+          <p class="lead">Hi, I’m Raden Muhammad Al Fajri. I build reliable backend systems, APIs, and integrations with Java and Spring Boot, drawing on more than eight years across engineering and quality assurance.</p>
+          <div class="actions">
+            <a class="button primary" href="#experience">Explore my experience</a>
+            <a class="button secondary" href="Muhammad%20Alfajri%20CV%20Software%20Engineering.docx" download>Download CV</a>
+          </div>
+        </div>
+        <div class="portrait">
+          <img src="../static/images/profil.png" alt="Portrait of Raden Muhammad Al Fajri" width="1254" height="1254" fetchpriority="high">
+          <div class="portrait-note">Raden Muhammad Al Fajri</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="about" aria-labelledby="about-heading">
+      <div class="wrap section-top">
+        <div class="label">About me</div>
+        <div>
+          <h2 id="about-heading">Engineering with the whole system in mind.</h2>
+          <p class="intro">I’m a backend software engineer with experience building REST APIs, microservices, event-driven workflows, and business integrations. My background in QA shapes how I design, review, and deliver software: from the data model and deployment pipeline to the experience people actually use.</p>
+          <div class="stats" aria-label="Career highlights">
+            <div class="stat"><strong>8+ years</strong><span>Software engineering &amp; QA</span></div>
+            <div class="stat"><strong>5+ years</strong><span>Java &amp; Spring Boot</span></div>
+            <div class="stat"><strong>2017–now</strong><span>Professional experience</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="focus" aria-labelledby="focus-heading">
+      <div class="wrap">
+        <div class="label">What I work on</div>
+        <h2 id="focus-heading">From API design to delivery.</h2>
+        <div class="focus-grid">
+          <article class="focus-card"><span class="index">Backend systems</span><div><h3>Services built for real workflows</h3><p>Java and Spring Boot APIs, microservices, data models, and integrations for enterprise and transaction-heavy applications.</p></div></article>
+          <article class="focus-card"><span class="index">Connected platforms</span><div><h3>Events, payments &amp; cloud</h3><p>Kafka-based approvals and notifications, third-party payment integrations, AWS infrastructure, and Kubernetes-supported delivery.</p></div></article>
+          <article class="focus-card"><span class="index">Practical AI</span><div><h3>AI in application backends</h3><p>Spring Boot and Python workflows that connect LLMs and LangChain with useful internal and insurance features.</p></div></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="experience" aria-labelledby="experience-heading">
+      <div class="wrap">
+        <div class="experience-head"><div><div class="label">Career</div><h2 id="experience-heading">Selected experience.</h2></div><p>A path through backend engineering, integration, desktop modernization, and test automation.</p></div>
+        <div class="timeline">
+          <article class="job"><time datetime="2026-01">Jan 2026 – Present</time><div><h3>Software Engineer</h3><p class="company">PT Metrocom Global Solusi</p><p>Building AI-assisted backend solutions with Spring Boot, Python, LangChain, and LLM integration; delivering APIs and workflows for insurance and internal applications, including Flutter integration.</p></div></article>
+          <article class="job"><time datetime="2025-08">Aug 2025 – Jan 2026</time><div><h3>Software Engineer · Desktop Application</h3><p class="company">Pro Sistimatika Automasi</p><p>Modernized desktop e-Passport applications with C# and .NET, maintained Java-based systems, and supported Jenkins deployment pipelines.</p></div></article>
+          <article class="job"><time datetime="2025-01">Jan 2025 – Jun 2025</time><div><h3>Java Developer</h3><p class="company">R Systems</p><p>Developed asynchronous email campaigns, Spring Cloud microservice architecture, NoSQL schemas, and real-time customer rating alerts.</p></div></article>
+          <article class="job"><time datetime="2023-09">Sep 2023 – Sep 2024</time><div><h3>Java Developer</h3><p class="company">Infosys Solusi Terpadu</p><p>Built API integrations, Flowable BPM approval processes, and Kafka and Firebase notifications for QRIS transactions.</p></div></article>
+          <article class="job"><time datetime="2022-09">Sep 2022 – Sep 2023</time><div><h3>Java Developer</h3><p class="company">PT Indocyber Global Teknologi</p><p>Delivered Spring Boot APIs for reporting, training, and approvals while integrating backend services with Angular applications.</p></div></article>
+          <article class="job"><time datetime="2022-03">Mar 2022 – Aug 2022</time><div><h3>Web Developer</h3><p class="company">Bisnis Integrasi Global</p><p>Implemented marketplace API integrations, SQL data mapping, payment verification, and Xendit activation for DPORT.</p></div></article>
+          <article class="job"><time datetime="2021-01">Jan 2021 – Feb 2022</time><div><h3>Java Developer</h3><p class="company">App Inti Media</p><p>Built football data and live-score integrations, Docker-based deployments, QR ordering services, and payment workflows.</p></div></article>
+          <article class="job"><time datetime="2018-01">Jan 2018 – Jan 2021</time><div><h3>Software Quality Assurance · Automation Tester</h3><p class="company">Wunderman Thompson</p><p>Created API, UI, end-to-end, and performance automation using Puppeteer, Node.js, and k6.</p></div></article>
+          <article class="job"><time datetime="2017-01">Jan 2017 – Dec 2017</time><div><h3>Software Quality Assurance</h3><p class="company">Walden Global Services</p><p>Prepared test plans, supported defect investigation, and automated checks for application quality.</p></div></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="skills" id="skills" aria-labelledby="skills-heading">
+      <div class="wrap section-top">
+        <div class="label">Toolkit</div>
+        <div>
+          <h2 id="skills-heading">The tools behind the work.</h2>
+          <p class="intro">A practical mix of backend development, infrastructure, messaging, and quality engineering.</p>
+          <div class="skill-grid">
+            <div class="skill-row"><strong>Backend &amp; APIs</strong><span>Java, Spring Boot, Spring Framework, REST APIs, microservices, Node.js, Laravel</span></div>
+            <div class="skill-row"><strong>Data &amp; messaging</strong><span>PostgreSQL, MySQL, MongoDB, Hibernate, JPA, Apache Kafka, RabbitMQ</span></div>
+            <div class="skill-row"><strong>Cloud &amp; delivery</strong><span>AWS, Docker, Kubernetes, Jenkins, CI/CD, Git</span></div>
+            <div class="skill-row"><strong>AI &amp; search</strong><span>Python, LLMs, RAG, vector embeddings, LangChain, Hugging Face</span></div>
+            <div class="skill-row"><strong>Testing</strong><span>JUnit, Mockito, Selenium, k6, Puppeteer, test automation</span></div>
+            <div class="skill-row"><strong>Additional experience</strong><span>C#/.NET, JavaScript, TypeScript, Angular, Firebase, Flowable BPM</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="llm-lab" aria-labelledby="llm-lab-heading">
+      <div class="wrap section-top">
+        <div class="label">LLM Lab</div>
+        <div>
+          <h2 id="llm-lab-heading">Learning LLMs by building.</h2>
+          <div class="project-card">
+            <div class="project-head"><h3>LLM Learning Lab</h3><span class="project-tag">Personal learning project</span></div>
+            <p>A step-by-step repository for learning base-model inference, LoRA fine-tuning, training metrics, Ollama deployment, and retrieval-augmented generation with MongoDB.</p>
+            <div class="project-links"><a href="https://github.com/alfajri31/testmodel/blob/main/README.md" target="_blank" rel="noopener noreferrer">README ↗</a><a href="https://github.com/alfajri31/testmodel" target="_blank" rel="noopener noreferrer">Files ↗</a></div>
+            <ul class="project-files">
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step0-concepts" target="_blank" rel="noopener noreferrer">Foundations <span>Tokens, vectors, and attention</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step0" target="_blank" rel="noopener noreferrer">step0 <span>Python setup</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step1" target="_blank" rel="noopener noreferrer">step1 <span>Run a base model</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step2" target="_blank" rel="noopener noreferrer">step2 <span>Fine-tuning with LoRA</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step3" target="_blank" rel="noopener noreferrer">step3 <span>Datasets and model responses</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step4" target="_blank" rel="noopener noreferrer">step4 <span>Training metrics in TensorBoard</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step5" target="_blank" rel="noopener noreferrer">step5 <span>Merge the LoRA adapter</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step6" target="_blank" rel="noopener noreferrer">step6 <span>Model formats and Ollama deployment</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step7" target="_blank" rel="noopener noreferrer">step7 <span>Model structure and inference</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step8" target="_blank" rel="noopener noreferrer">step8 <span>Standalone PEFT training</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step9" target="_blank" rel="noopener noreferrer">step9 <span>RAG with MongoDB and vector embeddings</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step10" target="_blank" rel="noopener noreferrer">step10 <span>Model specifications</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step11" target="_blank" rel="noopener noreferrer">step11 <span>How RAG and the model answer</span></a></li>
+              <li><a href="https://github.com/alfajri31/testmodel/tree/main/step12" target="_blank" rel="noopener noreferrer">step12 <span>Neural network notes (in progress)</span></a></li>
+            </ul>
+            <a class="project-repo-link" href="https://github.com/alfajri31/testmodel" target="_blank" rel="noopener noreferrer">View the full repository on GitHub ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="education" aria-labelledby="education-heading">
+      <div class="wrap section-top"><div class="label">Education</div><div><h2 id="education-heading">A foundation in computer science.</h2><div class="education-card"><h3>Universitas Jenderal Achmad Yani</h3><p>Bachelor’s Degree in Computer Science · 2012–2016</p><p>Published research on predicting timely completion of academic studies using Information Gain and Naive Bayes at SNST 2016.</p></div></div></div>
+    </section>
+
+    <section class="contact" id="contact" aria-labelledby="contact-heading">
+      <div class="wrap contact-box"><div><div class="label">Let’s connect</div><h2 id="contact-heading">Have a backend challenge in mind?</h2><p>Whether you need dependable APIs, system integration, or a teammate who thinks about delivery end to end, I’d be glad to talk.</p></div><div class="contact-links"><a href="mailto:alfajri607@gmail.com">alfajri607@gmail.com</a><a href="https://www.linkedin.com/in/raden-muhammad-alfajri/" target="_blank" rel="noopener noreferrer">Connect on LinkedIn</a><a href="Muhammad%20Alfajri%20CV%20Software%20Engineering.docx" download>Download my CV</a></div></div>
+    </section>
+  </main>
+  <footer><div class="wrap footer-inner"><span>© Raden Muhammad Al Fajri</span><div class="footerlinks"><a href="#top">Back to top</a><a href="mailto:alfajri607@gmail.com">Email</a><a href="https://www.linkedin.com/in/raden-muhammad-alfajri/" target="_blank" rel="noopener noreferrer">LinkedIn</a></div></div></footer>
+</body>
+</html>
