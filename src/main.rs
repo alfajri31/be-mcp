@@ -34,7 +34,12 @@ async fn main() {
         println!("{error:?}");
     }
 
-    let listener = TcpListener::bind("127.0.0.1:4719")
+    let server_port: u16 = env::var("SERVER_PORT")
+        .expect("SERVER_PORT belum dikonfigurasi")
+        .parse()
+        .expect("SERVER_PORT harus berupa angka");
+
+    let listener = TcpListener::bind(("127.0.0.1", server_port))
         .await
         .expect("Failed to bind port");
 
@@ -126,7 +131,7 @@ async fn main() {
 
     let app = routes::app_routes(app_state);
 
-    println!("\nbe-mcp running at http://localhost:4719");
+    println!("\nbe-mcp has running");
 
     axum::serve(listener, app).await.expect("Server failed");
 }
