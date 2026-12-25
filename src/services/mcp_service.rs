@@ -54,6 +54,21 @@ pub async fn process_request(request: McpRequest, app_state: &AppState) -> Optio
                         "properties": {},
                         "additionalProperties": false
                     }
+                },
+                {
+                    "name": "select_project",
+                    "description": "Select an active project for the current MCP session.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "project_name": {
+                                "type": "string",
+                                "description": "Name of the project to select."
+                            }
+                        },
+                        "required": ["project_name"],
+                        "additionalProperties": false
+                    }
                 }
             ]
         })),
@@ -80,6 +95,39 @@ pub async fn process_request(request: McpRequest, app_state: &AppState) -> Optio
                         })),
                         error: None,
                     });
+                }
+
+                Some("select_project") => {
+                    let project_name = params
+                        .and_then(|p| p.get("arguments"))
+                        .and_then(|a| a.get("project_name"))
+                        .and_then(|v| v.as_str());
+
+                    let Some(project_name) = project_name else {
+                        return Some(McpResponse {
+                            jsonrpc: "2.0".to_string(),
+                            id,
+                            result: Some(json!({
+                                "content": [{
+                                    "type": "text",
+                                    "text": "Missing required argument: project_name"
+                                }],
+                                "isError": true
+                            })),
+                            error: None,
+                        });
+                    };
+
+                    Some(json!({
+                        "content": [{
+                            "type": "text",
+                            "text": format!(
+                                "Project '{}' received. Database integration pending.",
+                                project_name
+                            )
+                        }],
+                        "isError": false
+                    }))
                 }
 
                 //condition else dari fungsi match
