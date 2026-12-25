@@ -18,14 +18,12 @@ use crate::controllers::oauth_callback_controller;
 use crate::app_state::AppState;
 
 pub fn app_routes(app_state: AppState) -> Router {
+    let pool = app_state.pool.clone();
     //route yang pake middleware (authorization)
     let mcp_routes = Router::new()
         .route("/mcp", post(mcp_controller::handle_mcp))
         .route("/health", get(health_controller::health))
-        .route_layer(middleware::from_fn_with_state(
-            app_state.pool.clone(),
-            require_bearer,
-        ));
+        .route_layer(middleware::from_fn_with_state(pool.clone(), require_bearer));
 
     //route yang tidak menggunakan middleware
     Router::new()

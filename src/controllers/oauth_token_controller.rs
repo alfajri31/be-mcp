@@ -29,7 +29,7 @@ pub async fn token(
     }
 
     let result = exchange_authorization_code(
-        &pool,
+        pool,
         &request.code,
         &request.client_id,
         &request.redirect_uri,

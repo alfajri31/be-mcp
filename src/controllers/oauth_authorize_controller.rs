@@ -64,7 +64,7 @@ pub async fn login(
     let pool = &app_state.pool;
 
     // 1. Validasi kredensial owner
-    let valid = match verify_owner_credentials(&pool, &request.username, &request.password).await {
+    let valid = match verify_owner_credentials(pool, &request.username, &request.password).await {
         Ok(valid) => valid,
         Err(error) => {
             eprintln!("Owner authentication error: {error:?}");

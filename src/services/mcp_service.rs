@@ -1,10 +1,11 @@
+use crate::app_state::AppState;
 use crate::dto::request::mcp_request::McpRequest;
 use crate::dto::response::mcp_response::{McpErrorResponse, McpResponse};
 use crate::services::health_service;
 
 use serde_json::json;
 
-pub async fn process_request(request: McpRequest) -> Option<McpResponse> {
+pub async fn process_request(request: McpRequest, app_state: &AppState) -> Option<McpResponse> {
     let id = request.id.clone();
 
     // Notification tidak perlu mengembalikan JSON-RPC response.
