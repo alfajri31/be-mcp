@@ -1,3 +1,9 @@
+use crate::app_state::AppState;
+use crate::dto::request::oauth_authorize_request::OAuthAuthorizeRequest;
+use crate::dto::request::oauth_login_request::OAuthLoginRequest;
+use crate::services::oauth_authorize_code_service::create_authorization_code;
+use crate::services::oauth_authorize_service::validate_authorize_request;
+use crate::services::owner_service::{find_owner_id, verify_owner_credentials};
 use askama::Template;
 use axum::{
     Form,
@@ -6,13 +12,6 @@ use axum::{
     http::StatusCode,
     response::{Html, IntoResponse, Redirect},
 };
-use sqlx::PgPool;
-
-use crate::dto::request::oauth_authorize_request::OAuthAuthorizeRequest;
-use crate::dto::request::oauth_login_request::OAuthLoginRequest;
-use crate::services::oauth_authorize_code_service::create_authorization_code;
-use crate::services::oauth_authorize_service::validate_authorize_request;
-use crate::services::owner_service::{find_owner_id, verify_owner_credentials};
 
 const ISSUER: &str = "https://fajris-mac-mini.tail2fab46.ts.net";
 const RESOURCE: &str = "https://fajris-mac-mini.tail2fab46.ts.net/mcp";
@@ -59,9 +58,11 @@ pub async fn authorize(Query(request): Query<OAuthAuthorizeRequest>) -> impl Int
 }
 
 pub async fn login(
-    State(pool): State<PgPool>,
+    State(app_state): State<AppState>,
     Form(request): Form<OAuthLoginRequest>,
 ) -> impl IntoResponse {
+    let pool = &app_state.pool;
+
     // 1. Validasi kredensial owner
     let valid = match verify_owner_credentials(&pool, &request.username, &request.password).await {
         Ok(valid) => valid,

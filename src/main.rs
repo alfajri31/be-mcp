@@ -10,7 +10,11 @@ mod routes;
 mod services;
 
 use std::env;
+use std::sync::Arc;
 use tokio::net::TcpListener;
+
+use crate::app_state::AppState;
+use crate::services::project_session_service::ProjectSessionStore;
 
 #[tokio::main]
 async fn main() {
@@ -114,7 +118,13 @@ async fn main() {
     // }
     //end test ssh
 
-    let app = routes::app_routes(pool.clone());
+    let app_state = AppState {
+        pool: pool.clone(),
+        project_registry: Arc::new(project_registry),
+        project_sessions: ProjectSessionStore::default(),
+    };
+
+    let app = routes::app_routes(app_state);
 
     println!("\nbe-mcp running at http://localhost:4719");
 

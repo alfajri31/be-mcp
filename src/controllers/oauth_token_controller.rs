@@ -1,10 +1,10 @@
-use axum::{Form, Json, extract::State, http::StatusCode, response::IntoResponse};
-use serde::Serialize;
-use sqlx::PgPool;
-
 use crate::dto::request::oauth_token_request::OAuthTokenRequest;
 use crate::dto::response::oauth_token_response::OAuthTokenResponse;
 use crate::services::oauth_authorize_code_service::exchange_authorization_code;
+use axum::{Form, Json, extract::State, http::StatusCode, response::IntoResponse};
+use serde::Serialize;
+
+use crate::app_state::AppState;
 
 #[derive(Serialize)]
 struct OAuthTokenError {
@@ -13,9 +13,10 @@ struct OAuthTokenError {
 }
 
 pub async fn token(
-    State(pool): State<PgPool>,
+    State(app_state): State<AppState>,
     Form(request): Form<OAuthTokenRequest>,
 ) -> impl IntoResponse {
+    let pool = &app_state.pool;
     if request.grant_type != "authorization_code" {
         return (
             StatusCode::BAD_REQUEST,
