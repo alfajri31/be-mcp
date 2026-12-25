@@ -14,6 +14,9 @@ pub async fn handle_mcp(
     State(app_state): State<AppState>,
     Json(request): Json<McpRequest>,
 ) -> Response {
+
+    println!("MCP REQUEST METHOD: {}", request.method);
+    
     // Periksa apakah request adalah initialize
     let is_initialize = request.method == "initialize";
 
