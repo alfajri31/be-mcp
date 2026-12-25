@@ -1,3 +1,4 @@
+mod app_state;
 mod config;
 mod controllers;
 mod dto;
@@ -10,8 +11,6 @@ mod services;
 
 use std::env;
 use tokio::net::TcpListener;
-
-use crate::services::ssh_service;
 
 #[tokio::main]
 async fn main() {
