@@ -41,27 +41,83 @@ async fn main() {
 
     services::owner_service::ensure_owner(&pool, &owner_username, &owner_password).await;
 
-    let ssh_config = config::project_ssh::ProjectSshConfig::load_be_mcp()
+    let project_registry = config::project_ssh::ProjectRegistry::load_from_env()
         .expect("Gagal membaca konfigurasi SSH");
 
-    println!("SSH Host: {}", ssh_config.host);
-    println!("SSH Port: {}", ssh_config.port);
-    println!("SSH User: {}", ssh_config.username);
-    println!("SSH Root: {}", ssh_config.root);
+    println!("Project SSH berhasil dimuat:");
+
+    for (project_name, ssh_config) in &project_registry.projects {
+        println!("\nProject: {}", project_name);
+
+        let ssh_config = ssh_config.clone();
+
+        // move artinya memindahkan value dari luar scope ke dalam scope, bermanfaat ketika proses lain menggunakan variabel yang sama
+        // move , kemudian tanda ini || { ... } → mendefinisikan pekerjaan.
+        // ketika rust mendeteksi variable yang dimaksud sudah di move, maka value nya akan hilang karena sudah dipindahkan ke scope yang dimaksud
+        let result = tokio::task::spawn_blocking(move || {
+            // 1. Connect SSH
+            let session = services::ssh_service::connect(&ssh_config)?;
+
+            if !session.authenticated() {
+                return Err("SSH belum terautentikasi".to_string());
+            }
+
+            // 2. Check project root
+            let root_result = services::ssh_service::check_project_root(&ssh_config)?;
+
+            Ok(root_result)
+        })
+        .await;
+
+        match result {
+            Ok(Ok(message)) => {
+                println!("SSH CONNECTION: CONNECTED");
+                println!("ROOT CHECK: {}", message);
+            }
+            Ok(Err(error)) => {
+                println!("SSH CONNECTION / ROOT CHECK FAILED: {}", error);
+            }
+            Err(error) => {
+                println!("SSH TASK FAILED: {}", error);
+            }
+        }
+    }
 
     // match services::ssh_service::test_connection(&ssh_config) {
     //     Ok(message) => println!("{message}"),
     //     Err(error) => println!("SSH ERROR: {error}"),
     // }
 
-    match services::ssh_service::connect(&ssh_config) {
-        Ok(session) => println!("SSH berhasil terhubung: {}", session.authenticated()),
-        Err(error) => println!("SSH ERROR: {error}"),
-    }
+    //test ssh
+    // match services::ssh_service::connect(&ssh_config) {
+    //     Ok(session) => println!("SSH berhasil terhubung: {}", session.authenticated()),
+    //     Err(error) => println!("SSH ERROR: {error}"),
+    // }
+
+    // match services::ssh_service::execute_command(&ssh_config, "pwd && ls -la") {
+    //     Ok(output) => {
+    //         println!("COMMAND SUCCESS:");
+    //         println!("{output}");
+    //     }
+    //     Err(error) => {
+    //         println!("COMMAND ERROR: {error}");
+    //     }
+    // }
+
+    // match services::ssh_service::read_project_structure(&ssh_config) {
+    //     Ok(output) => {
+    //         println!("PROJECT STRUCTURE:");
+    //         println!("{output}");
+    //     }
+    //     Err(error) => {
+    //         println!("ERROR: {error}");
+    //     }
+    // }
+    //end test ssh
 
     let app = routes::app_routes(pool.clone());
 
-    println!("be-mcp running at http://localhost:4719");
+    println!("\nbe-mcp running at http://localhost:4719");
 
     axum::serve(listener, app).await.expect("Server failed");
 }

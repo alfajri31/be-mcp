@@ -1,7 +1,8 @@
 use crate::config::project_ssh::ProjectSshConfig;
 use ssh2::Session;
 use std::io::Read;
-use std::net::TcpStream;
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::Duration;
 
 pub fn test_connection(config: &ProjectSshConfig) -> Result<String, String> {
     // Membuka koneksi TCP ke SSH server
@@ -64,8 +65,19 @@ pub fn test_connection(config: &ProjectSshConfig) -> Result<String, String> {
 
 pub fn connect(config: &ProjectSshConfig) -> Result<Session, String> {
     // Membuat koneksi TCP
-    let tcp = TcpStream::connect((config.host.as_str(), config.port))
+    let address = format!("{}:{}", config.host, config.port);
+
+    let socket_address = address
+        .to_socket_addrs()
+        .map_err(|error| format!("Alamat SSH tidak valid: {error}"))?
+        .next()
+        .ok_or_else(|| "Alamat SSH tidak ditemukan".to_string())?;
+
+    let tcp = TcpStream::connect_timeout(&socket_address, Duration::from_secs(5))
         .map_err(|error| format!("Gagal menghubungi SSH: {error}"))?;
+
+    tcp.set_write_timeout(Some(Duration::from_secs(5)))
+        .map_err(|error| format!("Gagal mengatur write timeout: {error}"))?;
 
     // Membuat SSH session
     let mut session =
@@ -90,33 +102,38 @@ pub fn connect(config: &ProjectSshConfig) -> Result<Session, String> {
     Ok(session)
 }
 
-pub fn execute_command(
-    config: &ProjectSshConfig,
-    command: &str,
-) -> Result<String, String> {
+pub fn execute_command(config: &ProjectSshConfig, command: &str) -> Result<String, String> {
     // Membuat koneksi SSH
     let session = connect(config)?;
 
     // Membuka SSH channel
-    let mut channel = session.channel_session()
+    let mut channel = session
+        .channel_session()
         .map_err(|error| format!("Gagal membuka SSH channel: {error}"))?;
 
     // Menjalankan command
-    channel.exec(command)
+    // Masuk ke root project dan menjalankan command
+    let full_command = format!("cd '{}' && {}", config.root, command);
+
+    channel
+        .exec(&full_command)
         .map_err(|error| format!("Gagal menjalankan command: {error}"))?;
 
     // Membaca output
     let mut output = String::new();
 
-    channel.read_to_string(&mut output)
+    channel
+        .read_to_string(&mut output)
         .map_err(|error| format!("Gagal membaca output: {error}"))?;
 
     // Menunggu command selesai
-    channel.wait_close()
+    channel
+        .wait_close()
         .map_err(|error| format!("Gagal menutup channel: {error}"))?;
 
     // Memeriksa exit status
-    let exit_status = channel.exit_status()
+    let exit_status = channel
+        .exit_status()
         .map_err(|error| format!("Gagal membaca exit status: {error}"))?;
 
     if exit_status != 0 {
@@ -126,4 +143,55 @@ pub fn execute_command(
     }
 
     Ok(output)
+}
+
+pub fn read_project_structure(config: &ProjectSshConfig) -> Result<String, String> {
+    let project_name = config
+        .root
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("project");
+
+    let command = r#"find . -maxdepth 4 \
+        -not -path './.git*' \
+        -not -path './target*' \
+        -not -path './.env*' \
+        -print | sort | awk '
+        {
+            path = $0
+            depth = split(path, parts, "/") - 1
+
+            if (path == ".") next
+
+            prefix = ""
+            for (i = 1; i < depth; i++) {
+                prefix = prefix "│   "
+            }
+
+            name = parts[depth + 1]
+
+            if (system("[ -d \"" path "\" ]") == 0) {
+                print prefix "├── " name "/"
+            } else {
+                print prefix "├── " name
+            }
+        }
+    '"#;
+
+    let output = execute_command(config, command)?;
+
+    Ok(format!("{}/\n{}", project_name, output))
+}
+
+pub fn check_project_root(config: &ProjectSshConfig) -> Result<String, String> {
+    let output = execute_command(config, "pwd")?;
+
+    let actual_root = output.trim();
+
+    if actual_root.is_empty() {
+        return Err("Root directory tidak ditemukan".to_string());
+    }
+
+    Ok(format!("Root directory tersedia: {}", actual_root))
 }

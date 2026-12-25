@@ -1,6 +1,7 @@
+use std::collections::HashMap;
 use std::env;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ProjectSshConfig {
     pub host: String,
     pub port: u16,
@@ -9,31 +10,60 @@ pub struct ProjectSshConfig {
     pub root: String,
 }
 
-impl ProjectSshConfig {
-    pub fn load_be_mcp() -> Result<Self, String> {
-        let host = env::var("PROJECT_BE_MCP_HOST")
-            .map_err(|_| "PROJECT_BE_MCP_HOST belum dikonfigurasi".to_string())?;
+#[derive(Default)]
+pub struct ProjectRegistry {
+    pub projects: HashMap<String, ProjectSshConfig>,
+}
 
-        let port = env::var("PROJECT_BE_MCP_PORT")
-            .map_err(|_| "PROJECT_BE_MCP_PORT belum dikonfigurasi".to_string())?
-            .parse::<u16>()
-            .map_err(|_| "PROJECT_BE_MCP_PORT harus berupa angka".to_string())?;
+impl ProjectRegistry {
+    pub fn load_from_env() -> Result<Self, String> {
+        let mut projects = HashMap::new();
 
-        let username = env::var("PROJECT_BE_MCP_USER")
-            .map_err(|_| "PROJECT_BE_MCP_USER belum dikonfigurasi".to_string())?;
+        // Cari semua konfigurasi project yang memiliki variabel HOST.
+        for (key, _) in env::vars() {
+            let Some(project_key) = key
+                .strip_prefix("PROJECT_")
+                .and_then(|value| value.strip_suffix("_HOST"))
+            else {
+                continue;
+            };
 
-        let password = env::var("PROJECT_BE_MCP_PASSWORD")
-            .map_err(|_| "PROJECT_BE_MCP_PASSWORD belum dikonfigurasi".to_string())?;
+            let project_name = project_key.to_lowercase().replace('_', "-");
 
-        let root = env::var("PROJECT_BE_MCP_ROOT")
-            .map_err(|_| "PROJECT_BE_MCP_ROOT belum dikonfigurasi".to_string())?;
+            let host = read_env(&format!("PROJECT_{project_key}_HOST"))?;
 
-        Ok(Self {
-            host,
-            port,
-            username,
-            password,
-            root,
-        })
+            let port = read_env(&format!("PROJECT_{project_key}_PORT"))?
+                .parse::<u16>()
+                .map_err(|_| format!("Port project {project_name} harus berupa angka"))?;
+
+            let username = read_env(&format!("PROJECT_{project_key}_USER"))?;
+            let password = read_env(&format!("PROJECT_{project_key}_PASSWORD"))?;
+            let root = read_env(&format!("PROJECT_{project_key}_ROOT"))?;
+
+            projects.insert(
+                project_name,
+                ProjectSshConfig {
+                    host,
+                    port,
+                    username,
+                    password,
+                    root,
+                },
+            );
+        }
+
+        if projects.is_empty() {
+            return Err("Tidak ada konfigurasi SSH project ditemukan".to_string());
+        }
+
+        Ok(Self { projects })
     }
+
+    pub fn get(&self, project_name: &str) -> Option<&ProjectSshConfig> {
+        self.projects.get(project_name)
+    }
+}
+
+fn read_env(key: &str) -> Result<String, String> {
+    env::var(key).map_err(|_| format!("{key} belum dikonfigurasi"))
 }
