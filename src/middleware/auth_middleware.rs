@@ -38,7 +38,16 @@ pub async fn require_bearer(
     };
 
     // 3. Validasi resource MCP
-    let expected_resource = "https://fajris-mac-mini.tail2fab46.ts.net/mcp";
+    let expected_resource = match std::env::var("MCP_RESOURCE") {
+        Ok(value) => value,
+        Err(_) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "MCP_RESOURCE is not configured",
+            )
+                .into_response();
+        }
+    };
 
     if access_token.resource != expected_resource {
         return (StatusCode::FORBIDDEN, "Invalid token resource").into_response();
