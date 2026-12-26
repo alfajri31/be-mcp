@@ -195,3 +195,48 @@ pub fn check_project_root(config: &ProjectSshConfig) -> Result<String, String> {
 
     Ok(format!("Root directory tersedia: {}", actual_root))
 }
+
+pub fn read_file(config: &ProjectSshConfig, file_path: &str) -> Result<String, String> {
+    // Validasi path sederhana.
+    if file_path.is_empty() || file_path.starts_with('/') || file_path.contains("..") {
+        return Err("Invalid file path".to_string());
+    }
+
+    // Membuat koneksi SSH.
+    let session = connect(config)?;
+
+    // Membuka SSH channel.
+    let mut channel = session
+        .channel_session()
+        .map_err(|error| format!("Gagal membuka SSH channel: {error}"))?;
+
+    // Membaca file menggunakan root project.
+    let command = format!("cd '{}' && cat -- '{}'", config.root, file_path);
+
+    channel
+        .exec(&command)
+        .map_err(|error| format!("Gagal membaca file: {error}"))?;
+
+    // Mengambil isi file.
+    let mut content = String::new();
+
+    channel
+        .read_to_string(&mut content)
+        .map_err(|error| format!("Gagal mengambil isi file: {error}"))?;
+
+    // Menunggu command selesai.
+    channel
+        .wait_close()
+        .map_err(|error| format!("Gagal menutup SSH channel: {error}"))?;
+
+    // Memeriksa status command.
+    let exit_status = channel
+        .exit_status()
+        .map_err(|error| format!("Gagal membaca exit status: {error}"))?;
+
+    if exit_status != 0 {
+        return Err(format!("Gagal membaca file '{}'", file_path));
+    }
+
+    Ok(content)
+}
