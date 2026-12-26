@@ -318,7 +318,7 @@ pub fn replace_file(
     // 5. Buat koneksi SSH.
     let session = connect(config)?;
 
-   // 6. Pastikan file sudah ada dan merupakan regular file.
+    // 6. Pastikan file sudah ada dan merupakan regular file.
     let escaped_root = config.root.replace('\'', "'\\''");
     let escaped_path = relative_path.replace('\'', "'\\''");
 
@@ -357,6 +357,10 @@ pub fn replace_file(
         .map_err(|error| format!("Gagal membuka SFTP: {error}"))?;
 
     let remote_path = std::path::Path::new(&config.root).join(relative_path);
+
+    if sftp.stat(&remote_path).is_ok() {
+        return Err(format!("File sudah ada: {}", file_path));
+    }
 
     // 8. Tulis isi baru ke file.
     let mut remote_file = sftp
