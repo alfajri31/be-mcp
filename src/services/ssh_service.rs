@@ -358,10 +358,6 @@ pub fn replace_file(
 
     let remote_path = std::path::Path::new(&config.root).join(relative_path);
 
-    if sftp.stat(&remote_path).is_ok() {
-        return Err(format!("File sudah ada: {}", file_path));
-    }
-
     // 8. Tulis isi baru ke file.
     let mut remote_file = sftp
         .create(&remote_path)
@@ -415,21 +411,29 @@ pub fn add_file(
     // 4. Hubungkan ke server SSH.
     let session = connect(config)?;
 
-    // 5. Buat file baru secara eksklusif.
+    // 5. Inisialisasi SFTP.
     let sftp = session
         .sftp()
         .map_err(|e| format!("Failed to initialize SFTP: {}", e))?;
 
+    let remote_path = Path::new(&config.root).join(relative_path);
+
+    // 6. Periksa apakah file sudah ada.
+    if sftp.stat(&remote_path).is_ok() {
+        return Err(format!("File sudah ada: {}", file_path));
+    }
+
+    // 7. Buat file baru secara eksklusif.
     let mut file = sftp
         .open_mode(
-            Path::new(&format!("{}/{}", config.root, relative_path)),
+            &remote_path,
             ssh2::OpenFlags::WRITE | ssh2::OpenFlags::CREATE | ssh2::OpenFlags::EXCLUSIVE,
             0o644,
             ssh2::OpenType::File,
         )
         .map_err(|e| format!("Failed to create file: {}", e))?;
 
-    // 6. Tulis konten.
+    // 8. Tulis konten.
     file.write_all(content.as_bytes())
         .map_err(|e| format!("Failed to write file: {}", e))?;
 
