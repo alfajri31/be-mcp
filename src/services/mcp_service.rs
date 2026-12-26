@@ -62,17 +62,17 @@ pub async fn process_request(
                     }
                 },
                 {
-                    "name": "select_project",
-                    "description": "Select an active project for the current MCP session.",
+                    "name": "project_registry",
+                    "description": "Register an available project for the current MCP session.",
                     "inputSchema": {
                         "type": "object",
                         "properties": {
-                            "project_name": {
+                            "project_registry": {
                                 "type": "string",
-                                "description": "Name of the project to select."
+                                "description": "Registered project name, for example be-mcp."
                             }
                         },
-                        "required": ["project_name"],
+                        "required": ["project_registry"],
                         "additionalProperties": false
                     }
                 },
@@ -379,10 +379,27 @@ pub async fn process_request(
                     }
                 }
 
-                Some("select_project") => {
+                Some("project_registry") => {
+                    // 1. Pastikan MCP session tersedia.
+                    let Some(session_id) = session_id else {
+                        return Some(McpResponse {
+                            jsonrpc: "2.0".to_string(),
+                            id,
+                            result: Some(json!({
+                                "content": [{
+                                    "type": "text",
+                                    "text": "MCP session ID is required."
+                                }],
+                                "isError": true
+                            })),
+                            error: None,
+                        });
+                    };
+
+                    // 2. Ambil nama project dari argument client.
                     let project_name = params
                         .and_then(|p| p.get("arguments"))
-                        .and_then(|a| a.get("project_name"))
+                        .and_then(|a| a.get("project_registry"))
                         .and_then(|v| v.as_str());
 
                     let Some(project_name) = project_name else {
@@ -392,7 +409,7 @@ pub async fn process_request(
                             result: Some(json!({
                                 "content": [{
                                     "type": "text",
-                                    "text": "Missing required argument: project_name"
+                                    "text": "Missing required argument: project_registry"
                                 }],
                                 "isError": true
                             })),
@@ -400,16 +417,61 @@ pub async fn process_request(
                         });
                     };
 
-                    Some(json!({
-                        "content": [{
-                            "type": "text",
-                            "text": format!(
-                                "Project '{}' received. Database integration pending.",
-                                project_name
+                    // 3. Validasi project di ProjectRegistry.
+                    match app_state.project_registry.get(project_name) {
+                        Some(_) => {
+                            // 4. Simpan project aktif ke PostgreSQL.
+                            match project_session_service::ProjectSessionStore::select_project(
+                                &app_state.pool,
+                                session_id,
+                                project_name,
                             )
-                        }],
-                        "isError": false
-                    }))
+                            .await
+                            {
+                                Ok(true) => Some(json!({
+                                    "content": [{
+                                        "type": "text",
+                                        "text": format!(
+                                            "Project '{}' successfully registered for this session.",
+                                            project_name
+                                        )
+                                    }],
+                                    "isError": false
+                                })),
+
+                                Ok(false) => Some(json!({
+                                    "content": [{
+                                        "type": "text",
+                                        "text": "MCP session is invalid or expired."
+                                    }],
+                                    "isError": true
+                                })),
+
+                                Err(error) => {
+                                    eprintln!("Failed to register project: {}", error);
+
+                                    Some(json!({
+                                        "content": [{
+                                            "type": "text",
+                                            "text": "Failed to register project in database."
+                                        }],
+                                        "isError": true
+                                    }))
+                                }
+                            }
+                        }
+
+                        None => Some(json!({
+                            "content": [{
+                                "type": "text",
+                                "text": format!(
+                                    "Project '{}' is not registered in ProjectRegistry.",
+                                    project_name
+                                )
+                            }],
+                            "isError": true
+                        })),
+                    }
                 }
 
                 //condition else dari fungsi match
