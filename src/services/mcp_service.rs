@@ -41,9 +41,9 @@ pub async fn process_request(
                 }
             }))
         }
-        "tools/list" => Some(json!({
-            "tools": [
-                {
+        "tools/list" => {
+            let mut tools = vec![
+                json!({
                     "name": "ping",
                     "description": "Check whether MiniAgent MCP server is working.",
                     "inputSchema": {
@@ -51,8 +51,8 @@ pub async fn process_request(
                         "properties": {},
                         "additionalProperties": false
                     }
-                },
-                {
+                }),
+                json!({
                     "name": "health_check",
                     "description": "Check MiniAgent server health status.",
                     "inputSchema": {
@@ -60,48 +60,50 @@ pub async fn process_request(
                         "properties": {},
                         "additionalProperties": false
                     }
-                },
-                {
-                    "name": "project_registry",
-                    "description": "Register an available project for the current MCP session.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {
-                            "project_registry": {
-                                "type": "string",
-                                "description": "Registered project name, for example be-mcp."
-                            }
-                        },
-                        "required": ["project_registry"],
-                        "additionalProperties": false
-                    }
-                },
-                {
-                    "name": "read_project_structure",
-                    "description": "Read the directory and file structure of the active project.",
+                }),
+            ];
+
+            // Ambil semua project dari ProjectRegistry.
+            for project_name in app_state.project_registry.list() {
+                // Tool untuk membaca struktur project.
+                tools.push(json!({
+                    "name": format!("{}::read_structure", project_name),
+                    "description": format!(
+                        "Read directory and file structure of project {}.",
+                        project_name
+                    ),
                     "inputSchema": {
                         "type": "object",
                         "properties": {},
                         "additionalProperties": false
                     }
-                },
-                {
-                    "name": "read_file",
-                    "description": "Read the content of a file from the active project.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {
-                            "nama_file": {
-                                "type": "string",
-                                "description": "Relative file path from the project root, for example src/main.rs."
-                            }
-                        },
-                        "required": ["nama_file"],
-                        "additionalProperties": false
+                }));
+
+                // Tool untuk membaca file project.
+                tools.push(json!({
+            "name": format!("{}::read_file", project_name),
+            "description": format!(
+                "Read a file from project {}.",
+                project_name
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "nama_file": {
+                        "type": "string",
+                        "description": "Relative file path from project root, for example src/main.rs."
                     }
-                }
-            ]
-        })),
+                },
+                "required": ["nama_file"],
+                "additionalProperties": false
+            }
+        }));
+            }
+
+            Some(json!({
+                "tools": tools
+            }))
+        }
         "tools/call" => {
             let params = request.params.as_ref();
 
@@ -125,6 +127,124 @@ pub async fn process_request(
                         })),
                         error: None,
                     });
+                }
+
+                Some(name) if name.contains("::") => {
+                    // Handler project dinamis yang baru
+                    let Some((project_name, action)) = name.split_once("::") else {
+                        return Some(McpResponse {
+                            jsonrpc: "2.0".to_string(),
+                            id,
+                            result: Some(json!({
+                                "content": [{
+                                    "type": "text",
+                                    "text": "Invalid tool name format."
+                                }],
+                                "isError": true
+                            })),
+                            error: None,
+                        });
+                    };
+
+                    let Some(project_config) = app_state.project_registry.get(project_name) else {
+                        return Some(McpResponse {
+                            jsonrpc: "2.0".to_string(),
+                            id,
+                            result: Some(json!({
+                                "content": [{
+                                    "type": "text",
+                                    "text": format!("Project '{}' is not registered.", project_name)
+                                }],
+                                "isError": true
+                            })),
+                            error: None,
+                        });
+                    };
+
+                    let project_config = project_config.clone();
+
+                    let result = match action {
+                        "read_structure" => {
+                            tokio::task::spawn_blocking(move || {
+                                ssh_service::read_project_structure(&project_config)
+                            })
+                            .await
+                        }
+
+                        "read_file" => {
+                            let file_path = params
+                                .and_then(|p| p.get("arguments"))
+                                .and_then(|a| a.get("nama_file"))
+                                .and_then(|v| v.as_str());
+
+                            let Some(file_path) = file_path else {
+                                return Some(McpResponse {
+                                    jsonrpc: "2.0".to_string(),
+                                    id,
+                                    result: Some(json!({
+                                        "content": [{
+                                            "type": "text",
+                                            "text": "Missing required argument: nama_file"
+                                        }],
+                                        "isError": true
+                                    })),
+                                    error: None,
+                                });
+                            };
+
+                            let file_path = file_path.to_string();
+
+                            tokio::task::spawn_blocking(move || {
+                                ssh_service::read_file(&project_config, &file_path)
+                            })
+                            .await
+                        }
+
+                        _ => {
+                            return Some(McpResponse {
+                                jsonrpc: "2.0".to_string(),
+                                id,
+                                result: Some(json!({
+                                    "content": [{
+                                        "type": "text",
+                                        "text": format!("Unknown action: {}", action)
+                                    }],
+                                    "isError": true
+                                })),
+                                error: None,
+                            });
+                        }
+                    };
+
+                    match result {
+                        Ok(Ok(output)) => Some(json!({
+                            "content": [{
+                                "type": "text",
+                                "text": output
+                            }],
+                            "isError": false
+                        })),
+
+                        Ok(Err(error)) => Some(json!({
+                            "content": [{
+                                "type": "text",
+                                "text": format!("SSH operation failed: {}", error)
+                            }],
+                            "isError": true
+                        })),
+
+                        Err(error) => {
+                            eprintln!("SSH task failed: {}", error);
+
+                            Some(json!({
+                                "content": [{
+                                    "type": "text",
+                                    "text": "SSH task execution failed."
+                                }],
+                                "isError": true
+                            }))
+                        }
+                    }
                 }
 
                 Some("read_project_structure") => {
@@ -379,100 +499,101 @@ pub async fn process_request(
                     }
                 }
 
-                Some("project_registry") => {
-                    // 1. Pastikan MCP session tersedia.
-                    let Some(session_id) = session_id else {
-                        return Some(McpResponse {
-                            jsonrpc: "2.0".to_string(),
-                            id,
-                            result: Some(json!({
-                                "content": [{
-                                    "type": "text",
-                                    "text": "MCP session ID is required."
-                                }],
-                                "isError": true
-                            })),
-                            error: None,
-                        });
-                    };
+                //dinonaktifkan sementara
+                // Some("project_registry") => {
+                //     // 1. Pastikan MCP session tersedia.
+                //     let Some(session_id) = session_id else {
+                //         return Some(McpResponse {
+                //             jsonrpc: "2.0".to_string(),
+                //             id,
+                //             result: Some(json!({
+                //                 "content": [{
+                //                     "type": "text",
+                //                     "text": "MCP session ID is required."
+                //                 }],
+                //                 "isError": true
+                //             })),
+                //             error: None,
+                //         });
+                //     };
 
-                    // 2. Ambil nama project dari argument client.
-                    let project_name = params
-                        .and_then(|p| p.get("arguments"))
-                        .and_then(|a| a.get("project_registry"))
-                        .and_then(|v| v.as_str());
+                //     // 2. Ambil nama project dari argument client.
+                //     let project_name = params
+                //         .and_then(|p| p.get("arguments"))
+                //         .and_then(|a| a.get("project_registry"))
+                //         .and_then(|v| v.as_str());
 
-                    let Some(project_name) = project_name else {
-                        return Some(McpResponse {
-                            jsonrpc: "2.0".to_string(),
-                            id,
-                            result: Some(json!({
-                                "content": [{
-                                    "type": "text",
-                                    "text": "Missing required argument: project_registry"
-                                }],
-                                "isError": true
-                            })),
-                            error: None,
-                        });
-                    };
+                //     let Some(project_name) = project_name else {
+                //         return Some(McpResponse {
+                //             jsonrpc: "2.0".to_string(),
+                //             id,
+                //             result: Some(json!({
+                //                 "content": [{
+                //                     "type": "text",
+                //                     "text": "Missing required argument: project_registry"
+                //                 }],
+                //                 "isError": true
+                //             })),
+                //             error: None,
+                //         });
+                //     };
 
-                    // 3. Validasi project di ProjectRegistry.
-                    match app_state.project_registry.get(project_name) {
-                        Some(_) => {
-                            // 4. Simpan project aktif ke PostgreSQL.
-                            match project_session_service::ProjectSessionStore::select_project(
-                                &app_state.pool,
-                                session_id,
-                                project_name,
-                            )
-                            .await
-                            {
-                                Ok(true) => Some(json!({
-                                    "content": [{
-                                        "type": "text",
-                                        "text": format!(
-                                            "Project '{}' successfully registered for this session.",
-                                            project_name
-                                        )
-                                    }],
-                                    "isError": false
-                                })),
+                //     // 3. Validasi project di ProjectRegistry.
+                //     match app_state.project_registry.get(project_name) {
+                //         Some(_) => {
+                //             // 4. Simpan project aktif ke PostgreSQL.
+                //             match project_session_service::ProjectSessionStore::select_project(
+                //                 &app_state.pool,
+                //                 session_id,
+                //                 project_name,
+                //             )
+                //             .await
+                //             {
+                //                 Ok(true) => Some(json!({
+                //                     "content": [{
+                //                         "type": "text",
+                //                         "text": format!(
+                //                             "Project '{}' successfully registered for this session.",
+                //                             project_name
+                //                         )
+                //                     }],
+                //                     "isError": false
+                //                 })),
 
-                                Ok(false) => Some(json!({
-                                    "content": [{
-                                        "type": "text",
-                                        "text": "MCP session is invalid or expired."
-                                    }],
-                                    "isError": true
-                                })),
+                //                 Ok(false) => Some(json!({
+                //                     "content": [{
+                //                         "type": "text",
+                //                         "text": "MCP session is invalid or expired."
+                //                     }],
+                //                     "isError": true
+                //                 })),
 
-                                Err(error) => {
-                                    eprintln!("Failed to register project: {}", error);
+                //                 Err(error) => {
+                //                     eprintln!("Failed to register project: {}", error);
 
-                                    Some(json!({
-                                        "content": [{
-                                            "type": "text",
-                                            "text": "Failed to register project in database."
-                                        }],
-                                        "isError": true
-                                    }))
-                                }
-                            }
-                        }
+                //                     Some(json!({
+                //                         "content": [{
+                //                             "type": "text",
+                //                             "text": "Failed to register project in database."
+                //                         }],
+                //                         "isError": true
+                //                     }))
+                //                 }
+                //             }
+                //         }
 
-                        None => Some(json!({
-                            "content": [{
-                                "type": "text",
-                                "text": format!(
-                                    "Project '{}' is not registered in ProjectRegistry.",
-                                    project_name
-                                )
-                            }],
-                            "isError": true
-                        })),
-                    }
-                }
+                //         None => Some(json!({
+                //             "content": [{
+                //                 "type": "text",
+                //                 "text": format!(
+                //                     "Project '{}' is not registered in ProjectRegistry.",
+                //                     project_name
+                //                 )
+                //             }],
+                //             "isError": true
+                //         })),
+                //     }
+                // }
 
                 //condition else dari fungsi match
                 _ => {

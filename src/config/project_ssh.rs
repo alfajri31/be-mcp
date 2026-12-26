@@ -62,6 +62,10 @@ impl ProjectRegistry {
     pub fn get(&self, project_name: &str) -> Option<&ProjectSshConfig> {
         self.projects.get(project_name)
     }
+
+    pub fn list(&self) -> Vec<&String> {
+        self.projects.keys().collect()
+    }
 }
 
 fn read_env(key: &str) -> Result<String, String> {
