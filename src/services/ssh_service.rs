@@ -153,31 +153,45 @@ pub fn read_project_structure(config: &ProjectSshConfig) -> Result<String, Strin
         .next()
         .unwrap_or("project");
 
-    let command = r#"find . -maxdepth 4 \
-        -not -path './.git*' \
-        -not -path './target*' \
-        -not -path './.env*' \
-        -print | sort | awk '
-        {
-            path = $0
-            depth = split(path, parts, "/") - 1
+    let command = r#"python3 -c '
+import os
 
-            if (path == ".") next
+ROOT = "."
+MAX_DEPTH = 4
+IGNORE = {".git", "target", "node_modules", "__pycache__"}
+IGNORE_FILES = {".env", ".env.local"}
 
-            prefix = ""
-            for (i = 1; i < depth; i++) {
-                prefix = prefix "│   "
-            }
+def show_tree(directory, prefix="", depth=0):
+    if depth >= MAX_DEPTH:
+        return
 
-            name = parts[depth + 1]
+    try:
+        entries = sorted(
+            [
+                name for name in os.listdir(directory)
+                if name not in IGNORE
+                and name not in IGNORE_FILES
+                and not name.startswith(".env.")
+            ],
+            key=lambda name: (
+                not os.path.isdir(os.path.join(directory, name)),
+                name.lower()
+            )
+        )
+    except PermissionError:
+        return
 
-            if (system("[ -d \"" path "\" ]") == 0) {
-                print prefix "├── " name "/"
-            } else {
-                print prefix "├── " name
-            }
-        }
-    '"#;
+    for index, name in enumerate(entries):
+        path = os.path.join(directory, name)
+        is_last = index == len(entries) - 1
+        branch = "└── " if is_last else "├── "
+        print(prefix + branch + name + ("/" if os.path.isdir(path) else ""))
+
+        if os.path.isdir(path):
+            extension = "    " if is_last else "│   "
+            show_tree(path, prefix + extension, depth + 1)
+show_tree(ROOT)
+'"#;
 
     let output = execute_command(config, command)?;
 
@@ -197,39 +211,64 @@ pub fn check_project_root(config: &ProjectSshConfig) -> Result<String, String> {
 }
 
 pub fn read_file(config: &ProjectSshConfig, file_path: &str) -> Result<String, String> {
-    // Validasi path sederhana.
-    if file_path.is_empty() || file_path.starts_with('/') || file_path.contains("..") {
+    // 1. Ambil nama root project.
+    let project_name = config
+        .root
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("project");
+
+    // 2. Validasi input.
+    if file_path.is_empty() || file_path.starts_with('/') || file_path.contains('\\') {
         return Err("Invalid file path".to_string());
     }
 
-    // Membuat koneksi SSH.
+    // 3. Pastikan path diawali nama root project.
+    let prefix = format!("{}/", project_name);
+
+    let relative_path = file_path
+        .strip_prefix(&prefix)
+        .ok_or_else(|| format!("Path harus diawali dengan nama project: {}", prefix))?;
+
+    // 4. Validasi setiap bagian path.
+    let path = std::path::Path::new(relative_path);
+
+    if path
+        .components()
+        .any(|component| !matches!(component, std::path::Component::Normal(_)))
+    {
+        return Err("Invalid file path".to_string());
+    }
+
+    // 5. Koneksi SSH.
     let session = connect(config)?;
 
-    // Membuka SSH channel.
     let mut channel = session
         .channel_session()
         .map_err(|error| format!("Gagal membuka SSH channel: {error}"))?;
 
-    // Membaca file menggunakan root project.
-    let command = format!("cd '{}' && cat -- '{}'", config.root, file_path);
+    // 6. Baca file berdasarkan root project.
+    let command = format!(
+        "cd '{}' && cat -- '{}'",
+        config.root.replace('\'', "'\\''"),
+        relative_path.replace('\'', "'\\''")
+    );
 
     channel
         .exec(&command)
         .map_err(|error| format!("Gagal membaca file: {error}"))?;
 
-    // Mengambil isi file.
     let mut content = String::new();
 
     channel
         .read_to_string(&mut content)
         .map_err(|error| format!("Gagal mengambil isi file: {error}"))?;
 
-    // Menunggu command selesai.
     channel
         .wait_close()
-        .map_err(|error| format!("Gagal menutup SSH channel: {error}"))?;
+        .map_err(|error| format!("Gagal menutup channel: {error}"))?;
 
-    // Memeriksa status command.
     let exit_status = channel
         .exit_status()
         .map_err(|error| format!("Gagal membaca exit status: {error}"))?;
