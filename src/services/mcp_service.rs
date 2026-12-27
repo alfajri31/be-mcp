@@ -126,6 +126,21 @@ fn build_tool_list(app_state: &AppState) -> Vec<Value> {
                 }
             }),
             json!({
+                "name": format!("{project_name}::add_folder"),
+                "description": format!("Create a folder and any missing parent folders in project {project_name}."),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "nama_folder": {
+                            "type": "string",
+                            "description": "Project-relative folder path, including project name, for example be-mcp/src/new_module."
+                        }
+                    },
+                    "required": ["nama_folder"],
+                    "additionalProperties": false
+                }
+            }),
+            json!({
                 "name": format!("{project_name}::add_file"),
                 "description": format!("Create a new file in project {project_name}."),
                 "inputSchema": {
@@ -196,6 +211,14 @@ async fn handle_tool_call(
                     };
                     tokio::task::spawn_blocking(move || {
                         ssh_service::replace_file(&project_config, &file_path, &file_content)
+                    })
+                }
+                "add_folder" => {
+                    let Some(folder_path) = get_string_argument(arguments, "nama_folder") else {
+                        return tool_error(id, "Missing required argument: nama_folder");
+                    };
+                    tokio::task::spawn_blocking(move || {
+                        ssh_service::add_folder(&project_config, &folder_path)
                     })
                 }
                 "add_file" => {
