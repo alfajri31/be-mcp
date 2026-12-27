@@ -211,14 +211,18 @@ async fn handle_tool_call(
                     return tool_error(id, "MCP session ID is required for execute_command");
                 };
 
-                let session_valid =
-                    match ProjectSessionStore::validate_session(&app_state.pool, session_id).await {
-                        Ok(valid) => valid,
-                        Err(error) => {
-                            eprintln!("Failed to validate MCP session: {error}");
-                            return tool_error(id, "Failed to validate MCP session");
-                        }
-                    };
+                let session_valid = match ProjectSessionStore::validate_session(
+                    &app_state.pool,
+                    session_id,
+                )
+                .await
+                {
+                    Ok(valid) => valid,
+                    Err(error) => {
+                        eprintln!("Failed to validate MCP session: {error}");
+                        return tool_error(id, "Failed to validate MCP session");
+                    }
+                };
 
                 if !session_valid {
                     return tool_error(id, "MCP session is invalid or expired");

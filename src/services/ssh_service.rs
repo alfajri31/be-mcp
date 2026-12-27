@@ -43,11 +43,15 @@ pub fn execute_command(config: &ProjectSshConfig, command: &str) -> Result<Strin
     let remote_os = detect_remote_os_from_session(&session)?;
     let full_command = match remote_os {
         RemoteOs::Linux | RemoteOs::MacOs => {
-            format!("cd '{}' && {}", config.root, command)
+            format!("(cd '{}' && {}) 2>&1", config.root, command)
         }
         RemoteOs::Windows => {
-            let root = config.root.replace('"', "\\\"");
-            format!("cmd.exe /C \"cd /d \\\"{}\\\" && {}\"", root, command)
+            if config.root.contains('"') {
+                return Err(
+                    "Root project Windows tidak boleh mengandung karakter kutip".to_string()
+                );
+            }
+            format!("cd /d \"{}\" && {} 2>&1", config.root, command)
         }
         RemoteOs::Unknown => {
             return Err("Sistem operasi remote tidak dikenali".to_string());

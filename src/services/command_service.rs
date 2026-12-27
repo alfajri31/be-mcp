@@ -54,25 +54,13 @@ pub async fn execute_command(
     .await
     .map_err(|error| format!("Gagal membaca status command: {error}"))?;
 
-    if let Some((saved_command, saved_response, is_done, saved_error, saved_project)) = existing {
+    if let Some((_, _, is_done, _, _)) = existing {
         if !is_done {
             transaction
                 .commit()
                 .await
                 .map_err(|error| format!("Gagal menutup transaksi: {error}"))?;
             return Err("Command untuk session ini masih berjalan".to_string());
-        }
-
-        if saved_command == command_text && saved_project == project_name {
-            transaction
-                .commit()
-                .await
-                .map_err(|error| format!("Gagal menutup transaksi: {error}"))?;
-            return if saved_error {
-                Err(saved_response)
-            } else {
-                Ok(saved_response)
-            };
         }
 
         sqlx::query(
