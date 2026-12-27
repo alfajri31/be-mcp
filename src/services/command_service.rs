@@ -5,12 +5,6 @@ use sqlx::PgPool;
 
 const MAX_COMMAND_LENGTH: usize = 2_000;
 
-const ALLOWED_COMMAND_PATTERNS: &[&str] = &[
-    r"^(pwd|whoami|hostname|date|uname( -[a-zA-Z]+)?|ls( -[A-Za-z]+)?( [A-Za-z0-9_./-]+)?)$",
-    r"^git (status|diff|log)( --(short|stat|oneline|all|graph|decorate)| -[a-zA-Z]+)*$",
-    r"^cargo (check|test|fmt)( --(all-targets|all-features|workspace|locked|offline|check))*$",
-];
-
 pub async fn execute_command(
     pool: &PgPool,
     project_config: &ProjectSshConfig,
@@ -28,9 +22,8 @@ pub async fn execute_command(
         return Err("command_text terlalu panjang".to_string());
     }
 
-    validate_allowlist(command_text)?;
     validate_command_paths(command_text)?;
-    validate_disallowment_rules(pool, command_text).await?;
+    validate_command_rules(pool, command_text).await?;
 
     let mut transaction = pool
         .begin()
@@ -151,12 +144,36 @@ fn validate_command_paths(command_text: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_allowlist(command_text: &str) -> Result<(), String> {
-    let allowed = ALLOWED_COMMAND_PATTERNS.iter().any(|pattern| {
-        Regex::new(pattern)
-            .map(|regex| regex.is_match(command_text))
-            .unwrap_or(false)
-    });
+async fn validate_command_rules(pool: &PgPool, command_text: &str) -> Result<(), String> {
+    let rules = sqlx::query_as::<_, (String, bool)>(
+        "SELECT regex_command, disallowment
+         FROM execute_command_regex_disallowment",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|error| format!("Gagal membaca aturan command: {error}"))?;
+
+    validate_command_rules_from_rows(command_text, &rules)
+}
+
+fn validate_command_rules_from_rows(
+    command_text: &str,
+    rules: &[(String, bool)],
+) -> Result<(), String> {
+    let mut allowed = false;
+
+    for (pattern, disallowment) in rules {
+        let regex = Regex::new(pattern)
+            .map_err(|_| format!("Konfigurasi regex command tidak valid pada aturan: {pattern}"))?;
+
+        if regex.is_match(command_text) {
+            if *disallowment {
+                return Err("Disallowed syntax execute_command".to_string());
+            }
+
+            allowed = true;
+        }
+    }
 
     if !allowed {
         return Err(
@@ -167,44 +184,36 @@ fn validate_allowlist(command_text: &str) -> Result<(), String> {
     Ok(())
 }
 
-async fn validate_disallowment_rules(pool: &PgPool, command_text: &str) -> Result<(), String> {
-    let patterns = sqlx::query_as::<_, (String,)>(
-        "SELECT regex_command
-         FROM execute_command_regex_disallowment
-         WHERE disallowment = TRUE",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(|error| format!("Gagal membaca aturan command: {error}"))?;
-
-    for (pattern,) in patterns {
-        let regex = Regex::new(&pattern)
-            .map_err(|_| "Konfigurasi regex disallowment tidak valid".to_string())?;
-
-        if regex.is_match(command_text) {
-            return Err("Disallowed syntax execute_command".to_string());
-        }
-    }
-
-    Ok(())
-}
 #[cfg(test)]
 mod tests {
-    use super::{validate_allowlist, validate_command_paths};
+    use super::{validate_command_paths, validate_command_rules_from_rows};
 
-    #[test]
-    fn allows_basic_development_commands() {
-        assert!(validate_allowlist("pwd").is_ok());
-        assert!(validate_allowlist("git status").is_ok());
-        assert!(validate_allowlist("cargo check").is_ok());
-        assert!(validate_allowlist("cargo fmt --check").is_ok());
+    fn rules() -> Vec<(String, bool)> {
+        vec![
+            (r"^(pwd|whoami|hostname|date|uname( -[a-zA-Z]+)?|ls( -[A-Za-z]+)?( [A-Za-z0-9_./-]+)?)$".to_string(), false),
+            (r"^git (status|diff|log)( --(short|stat|oneline|all|graph|decorate)| -[a-zA-Z]+)*$".to_string(), false),
+            (r"^cargo (check|test|fmt)( --(all-targets|all-features|workspace|locked|offline|check))*$".to_string(), false),
+            (r"^flutter analyze$".to_string(), false),
+            (r"[;&|<>\x60$()\r\n]".to_string(), true),
+            (r"(^|\s)(rm|sudo|su|shutdown|reboot|mkfs|dd|chmod|chown|curl|wget|powershell|cmd\.exe|bash|sh)(\s|$)".to_string(), true),
+        ]
     }
 
     #[test]
-    fn rejects_shell_operators_and_unknown_commands() {
-        assert!(validate_allowlist("pwd && whoami").is_err());
-        assert!(validate_allowlist("rm -rf .").is_err());
-        assert!(validate_allowlist("python script.py").is_err());
+    fn allows_database_allowlist_commands() {
+        let rules = rules();
+        assert!(validate_command_rules_from_rows("pwd", &rules).is_ok());
+        assert!(validate_command_rules_from_rows("git status", &rules).is_ok());
+        assert!(validate_command_rules_from_rows("cargo check", &rules).is_ok());
+        assert!(validate_command_rules_from_rows("flutter analyze", &rules).is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_and_disallowed_commands() {
+        let rules = rules();
+        assert!(validate_command_rules_from_rows("python script.py", &rules).is_err());
+        assert!(validate_command_rules_from_rows("rm -rf .", &rules).is_err());
+        assert!(validate_command_rules_from_rows("pwd && whoami", &rules).is_err());
     }
 
     #[test]
