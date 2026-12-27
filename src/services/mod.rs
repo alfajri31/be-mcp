@@ -1,3 +1,4 @@
+pub mod command_service;
 pub mod health_service;
 pub mod mcp_service;
 pub mod oauth_access_token_service;

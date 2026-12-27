@@ -1,14 +1,15 @@
 use crate::app_state::AppState;
 use crate::dto::request::mcp_request::McpRequest;
 use crate::dto::response::mcp_response::{McpErrorResponse, McpResponse};
-use crate::services::{health_service, ssh_service};
+use crate::services::project_session_service::ProjectSessionStore;
+use crate::services::{command_service, health_service, ssh_service};
 
 use serde_json::{Value, json};
 
 pub async fn process_request(
     request: McpRequest,
     app_state: &AppState,
-    _session_id: Option<&str>,
+    session_id: Option<&str>,
 ) -> Option<McpResponse> {
     let id = request.id?;
 
@@ -38,7 +39,7 @@ pub async fn process_request(
             "tools": build_tool_list(app_state)
         })),
         "tools/call" => {
-            return handle_tool_call(id, request.params.as_ref(), app_state).await;
+            return handle_tool_call(id, request.params.as_ref(), app_state, session_id).await;
         }
         _ => {
             return Some(McpResponse {
@@ -88,6 +89,21 @@ fn build_tool_list(app_state: &AppState) -> Vec<Value> {
 
     for project_name in project_names {
         tools.extend([
+            json!({
+                "name": format!("{project_name}::execute_command"),
+                "description": format!("Execute an allowlisted command in project {project_name}."),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "command_text": {
+                            "type": "string",
+                            "description": "A single allowlisted command, for example pwd, ls, git status, cargo check, or cargo fmt."
+                        }
+                    },
+                    "required": ["command_text"],
+                    "additionalProperties": false
+                }
+            }),
             json!({
                 "name": format!("{project_name}::read_structure"),
                 "description": format!("Read directory and file structure of project {project_name}."),
@@ -163,6 +179,7 @@ async fn handle_tool_call(
     id: Value,
     params: Option<&Value>,
     app_state: &AppState,
+    session_id: Option<&str>,
 ) -> Option<McpResponse> {
     let tool_name = params
         .and_then(|value| value.get("name"))
@@ -176,7 +193,7 @@ async fn handle_tool_call(
         "ping" => tool_success(id, "pong"),
         "health_check" => {
             let output = health_service::execute().await;
-            tool_success(id, output)
+            tool_success(id, &output)
         }
         _ => {
             let Some((project_name, action)) = tool_name.split_once("::") else {
@@ -188,6 +205,43 @@ async fn handle_tool_call(
             };
 
             let arguments = params.and_then(|value| value.get("arguments"));
+
+            if action == "execute_command" {
+                let Some(session_id) = session_id else {
+                    return tool_error(id, "MCP session ID is required for execute_command");
+                };
+
+                let session_valid =
+                    match ProjectSessionStore::validate_session(&app_state.pool, session_id).await {
+                        Ok(valid) => valid,
+                        Err(error) => {
+                            eprintln!("Failed to validate MCP session: {error}");
+                            return tool_error(id, "Failed to validate MCP session");
+                        }
+                    };
+
+                if !session_valid {
+                    return tool_error(id, "MCP session is invalid or expired");
+                }
+
+                let Some(command_text) = get_string_argument(arguments, "command_text") else {
+                    return tool_error(id, "Missing required argument: command_text");
+                };
+
+                return match command_service::execute_command(
+                    &app_state.pool,
+                    project_config,
+                    session_id,
+                    project_name,
+                    &command_text,
+                )
+                .await
+                {
+                    Ok(output) => tool_success(id, &output),
+                    Err(error) => tool_error(id, &error),
+                };
+            }
+
             let project_config = project_config.clone();
 
             let task = match action {
