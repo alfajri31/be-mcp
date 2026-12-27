@@ -1,8 +1,7 @@
 use crate::app_state::AppState;
 use crate::dto::request::mcp_request::McpRequest;
 use crate::services::mcp_service;
-use crate::services::project_session_service;
-
+use crate::services::project_session_service::ProjectSessionStore;
 use axum::{
     Json,
     extract::State,
@@ -15,37 +14,40 @@ pub async fn handle_mcp(
     headers: HeaderMap,
     Json(request): Json<McpRequest>,
 ) -> Response {
-    println!("MCP REQUEST METHOD: {}", request.method);
-
-    // Periksa apakah request adalah initialize
     let is_initialize = request.method == "initialize";
 
     let session_id = headers
         .get("mcp-session-id")
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.to_string());
+        .and_then(|value| value.to_str().ok());
 
-    // Proses request MCP
-    let response = mcp_service::process_request(request, &app_state, session_id.as_deref()).await;
+    let response = mcp_service::process_request(request, &app_state, session_id).await;
+    let should_create_session = is_initialize && response.is_some();
 
     let mut http_response = match response {
         Some(response) => (StatusCode::OK, Json(response)).into_response(),
         None => StatusCode::ACCEPTED.into_response(),
     };
 
-    // Buat session ketika initialize
-    if is_initialize {
-        let session_id =
-            project_session_service::ProjectSessionStore::create_session(&app_state.pool)
-                .await
-                .expect("Failed to create MCP session");
+    if should_create_session {
+        let session_id = match ProjectSessionStore::create_session(&app_state.pool).await {
+            Ok(session_id) => session_id,
+            Err(error) => {
+                eprintln!("Failed to create MCP session: {error}");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        };
 
-        let header_name = HeaderName::from_static("mcp-session-id");
-        let header_value = HeaderValue::from_str(&session_id).expect("Invalid MCP session ID");
+        let header_value = match HeaderValue::from_str(&session_id) {
+            Ok(value) => value,
+            Err(error) => {
+                eprintln!("Generated invalid MCP session ID: {error}");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        };
 
         http_response
             .headers_mut()
-            .insert(header_name, header_value);
+            .insert(HeaderName::from_static("mcp-session-id"), header_value);
     }
 
     http_response

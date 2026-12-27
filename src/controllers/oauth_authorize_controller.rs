@@ -7,13 +7,11 @@ use crate::services::owner_service::{find_owner_id, verify_owner_credentials};
 use askama::Template;
 use axum::{
     Form,
-    extract::Query,
-    extract::State,
+    extract::{Query, State},
     http::StatusCode,
     response::{Html, IntoResponse, Redirect},
 };
 
-const ISSUER: &str = "https://fajris-mac-mini.tail2fab46.ts.net";
 const RESOURCE: &str = "https://fajris-mac-mini.tail2fab46.ts.net/mcp";
 
 #[derive(Template)]
@@ -29,7 +27,7 @@ struct OAuthLoginTemplate {
 }
 
 pub async fn authorize(Query(request): Query<OAuthAuthorizeRequest>) -> impl IntoResponse {
-    if let Err(error) = validate_authorize_request(&request, ISSUER, RESOURCE) {
+    if let Err(error) = validate_authorize_request(&request, RESOURCE) {
         return (StatusCode::BAD_REQUEST, error).into_response();
     }
 
@@ -46,7 +44,7 @@ pub async fn authorize(Query(request): Query<OAuthAuthorizeRequest>) -> impl Int
     match template.render() {
         Ok(html) => Html(html).into_response(),
         Err(error) => {
-            eprintln!("Template error: {error:?}");
+            eprintln!("Template rendering failed: {error}");
 
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -63,11 +61,10 @@ pub async fn login(
 ) -> impl IntoResponse {
     let pool = &app_state.pool;
 
-    // 1. Validasi kredensial owner
     let valid = match verify_owner_credentials(pool, &request.username, &request.password).await {
         Ok(valid) => valid,
         Err(error) => {
-            eprintln!("Owner authentication error: {error:?}");
+            eprintln!("Owner authentication failed: {error}");
 
             return (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error").into_response();
         }
@@ -77,22 +74,20 @@ pub async fn login(
         return (StatusCode::UNAUTHORIZED, "Invalid username or password").into_response();
     }
 
-    // 2. Ambil user ID owner
-    let user_id = match find_owner_id(&pool, &request.username).await {
+    let user_id = match find_owner_id(pool, &request.username).await {
         Ok(Some(id)) => id,
         Ok(None) => {
             return (StatusCode::UNAUTHORIZED, "Owner account not found").into_response();
         }
         Err(error) => {
-            eprintln!("Find owner error: {error:?}");
+            eprintln!("Failed to find owner: {error}");
 
             return (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error").into_response();
         }
     };
 
-    // 3. Buat authorization code
     let code = match create_authorization_code(
-        &pool,
+        pool,
         &request.client_id,
         user_id,
         &request.redirect_uri,
@@ -104,7 +99,7 @@ pub async fn login(
     {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("Create authorization code error: {error:?}");
+            eprintln!("Failed to create authorization code: {error}");
 
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -114,10 +109,11 @@ pub async fn login(
         }
     };
 
-    // 4. Redirect kembali ke OAuth client
     let redirect_url = match append_oauth_params(&request.redirect_uri, &code, &request.state) {
         Ok(url) => url,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Invalid OAuth redirect URI: {error}");
+
             return (StatusCode::BAD_REQUEST, "Invalid redirect URI").into_response();
         }
     };

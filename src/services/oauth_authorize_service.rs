@@ -2,7 +2,6 @@ use crate::dto::request::oauth_authorize_request::OAuthAuthorizeRequest;
 
 pub fn validate_authorize_request(
     request: &OAuthAuthorizeRequest,
-    issuer: &str,
     expected_resource: &str,
 ) -> Result<(), String> {
     if request.response_type != "code" {
@@ -36,8 +35,6 @@ pub fn validate_authorize_request(
     if request.scope != "mcp:tools" {
         return Err("Unsupported scope".to_string());
     }
-
-    let _ = issuer;
 
     Ok(())
 }

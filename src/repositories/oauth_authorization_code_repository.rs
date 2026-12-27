@@ -3,11 +3,11 @@ use uuid::Uuid;
 
 use crate::models::oauth_authorization_code::AuthorizationCodeRecord;
 
-pub async fn ceate(
+pub async fn create(
     pool: &PgPool,
     code_hash: &str,
     client_id: &str,
-    user_id: uuid::Uuid,
+    user_id: Uuid,
     redirect_uri: &str,
     code_challenge: &str,
     resource: &str,
@@ -47,28 +47,26 @@ pub async fn find_by_code_hash(
     pool: &PgPool,
     code_hash: &str,
 ) -> Result<Option<AuthorizationCodeRecord>, sqlx::Error> {
-    let record = sqlx::query_as::<_, AuthorizationCodeRecord>(
+    sqlx::query_as::<_, AuthorizationCodeRecord>(
         r#"
-    SELECT
-        id,
-        client_id,
-        user_id,
-        redirect_uri,
-        code_challenge,
-        code_challenge_method,
-        resource,
-        scope,
-        expires_at,
-        used_at
-    FROM oauth_authorization_codes
-    WHERE code_hash = $1
-    "#,
+        SELECT
+            id,
+            client_id,
+            user_id,
+            redirect_uri,
+            code_challenge,
+            code_challenge_method,
+            resource,
+            scope,
+            expires_at,
+            used_at
+        FROM oauth_authorization_codes
+        WHERE code_hash = $1
+        "#,
     )
     .bind(code_hash)
     .fetch_optional(pool)
-    .await?;
-
-    Ok(record)
+    .await
 }
 
 pub async fn consume(
@@ -78,7 +76,7 @@ pub async fn consume(
     redirect_uri: &str,
     resource: &str,
 ) -> Result<Option<AuthorizationCodeRecord>, sqlx::Error> {
-    let record = sqlx::query_as::<_, AuthorizationCodeRecord>(
+    sqlx::query_as::<_, AuthorizationCodeRecord>(
         r#"
         UPDATE oauth_authorization_codes
         SET used_at = NOW()
@@ -106,9 +104,7 @@ pub async fn consume(
     .bind(redirect_uri)
     .bind(resource)
     .fetch_optional(pool)
-    .await?;
-
-    Ok(record)
+    .await
 }
 
 pub async fn consume_and_create_access_token(
@@ -120,9 +116,9 @@ pub async fn consume_and_create_access_token(
     token_hash: &str,
     user_id: Uuid,
     scope: &str,
-    expires_in_seconds: i64, //i64 => integer
+    expires_in_seconds: i64,
 ) -> Result<bool, sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    let mut transaction = pool.begin().await?;
 
     let consumed = sqlx::query(
         r#"
@@ -142,11 +138,11 @@ pub async fn consume_and_create_access_token(
     .bind(redirect_uri)
     .bind(resource)
     .bind(user_id)
-    .execute(&mut *tx)
+    .execute(&mut *transaction)
     .await?;
 
     if consumed.rows_affected() != 1 {
-        tx.rollback().await?;
+        transaction.rollback().await?;
         return Ok(false);
     }
 
@@ -160,10 +156,8 @@ pub async fn consume_and_create_access_token(
             scope,
             expires_at
         )
-        VALUES (
-            $1, $2, $3, $4, $5,
-            NOW() + ($6 * INTERVAL '1 second')
-        )
+        VALUES ($1, $2, $3, $4, $5,
+                NOW() + ($6 * INTERVAL '1 second'))
         "#,
     )
     .bind(token_hash)
@@ -172,10 +166,10 @@ pub async fn consume_and_create_access_token(
     .bind(resource)
     .bind(scope)
     .bind(expires_in_seconds)
-    .execute(&mut *tx)
+    .execute(&mut *transaction)
     .await?;
 
-    tx.commit().await?;
+    transaction.commit().await?;
 
     Ok(true)
 }
