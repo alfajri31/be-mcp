@@ -2,6 +2,7 @@ mod app_state;
 mod config;
 mod controllers;
 mod dto;
+mod r#enum;
 mod errors;
 mod middleware;
 mod models;
