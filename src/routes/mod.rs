@@ -4,28 +4,23 @@ use axum::{
 };
 use tower_http::services::ServeDir;
 
-use crate::controllers::{health_controller, mcp_controller, web_controller};
-
-use crate::middleware::auth_middleware::require_bearer;
-
-use crate::controllers::oauth_metadata_controller;
-
-use crate::controllers::oauth_token_controller;
-
-use crate::controllers::oauth_authorize_controller;
-use crate::controllers::oauth_callback_controller;
-
 use crate::app_state::AppState;
+use crate::controllers::{
+    health_controller, mcp_controller, oauth_authorize_controller, oauth_callback_controller,
+    oauth_metadata_controller, oauth_token_controller, web_controller,
+};
+use crate::middleware::auth_middleware::require_bearer;
 
 pub fn app_routes(app_state: AppState) -> Router {
     let pool = app_state.pool.clone();
-    //route yang pake middleware (authorization)
+
+    // Routes yang membutuhkan autentikasi bearer token.
     let mcp_routes = Router::new()
         .route("/mcp", post(mcp_controller::handle_mcp))
         .route("/health", get(health_controller::health))
-        .route_layer(middleware::from_fn_with_state(pool.clone(), require_bearer));
+        .route_layer(middleware::from_fn_with_state(pool, require_bearer));
 
-    //route yang tidak menggunakan middleware
+    // Routes publik.
     Router::new()
         .route("/", get(web_controller::index))
         .nest_service("/static", ServeDir::new("static"))

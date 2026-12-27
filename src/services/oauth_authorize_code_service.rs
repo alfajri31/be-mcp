@@ -5,32 +5,22 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::{
-    models::oauth_authorization_code::{self, AuthorizationCodeRecord},
-    repositories::oauth_authorization_code_repository,
-};
-
+use crate::models::oauth_authorization_code::AuthorizationCodeRecord;
+use crate::repositories::oauth_authorization_code_repository;
 use crate::services::oauth_access_token_service::{generate_access_token, hash_access_token};
 
-pub fn generate_authorization_code() -> String {
-    //menyediakan buffer sebesar 32 bytes
-    let mut random_bytes = [0u8, 32];
+const ACCESS_TOKEN_EXPIRES_IN_SECONDS: i64 = 3600;
 
-    //mengisi buffer menggunakan crypthographically secure RNG
+pub fn generate_authorization_code() -> String {
+    let mut random_bytes = [0u8; 32];
     rand::rng().fill_bytes(&mut random_bytes);
 
-    //mengubah random bytes menjadi base64 url-safe tanpa padding
     URL_SAFE_NO_PAD.encode(random_bytes)
 }
 
 pub fn hash_authorization_code(code: &str) -> String {
-    let mut hasher = Sha256::new();
-
-    hasher.update(code.as_bytes());
-
-    let result = hasher.finalize();
-
-    format!("{:x}", result)
+    let digest = Sha256::digest(code.as_bytes());
+    format!("{digest:x}")
 }
 
 pub async fn create_authorization_code(
@@ -42,71 +32,29 @@ pub async fn create_authorization_code(
     resource: &str,
     scope: &str,
 ) -> Result<String, sqlx::Error> {
-    // 1. Generate authorization code asli.
     let code = generate_authorization_code();
-
-    // 2. Hash authorization code.
     let code_hash = hash_authorization_code(&code);
 
-    // 3. Simpan hash dan metadata ke PostgreSQL.
-    sqlx::query(
-        r#"
-        INSERT INTO oauth_authorization_codes (
-            code_hash,
-            client_id,
-            user_id,
-            redirect_uri,
-            code_challenge,
-            code_challenge_method,
-            resource,
-            scope,
-            expires_at
-        )
-        VALUES (
-            $1,
-            $2,
-            $3::uuid,
-            $4,
-            $5,
-            'S256',
-            $6,
-            $7,
-            NOW() + INTERVAL '5 minutes'
-        )
-        "#,
+    oauth_authorization_code_repository::create(
+        pool,
+        &code_hash,
+        client_id,
+        user_id,
+        redirect_uri,
+        code_challenge,
+        resource,
+        scope,
     )
-    .bind(&code_hash)
-    .bind(client_id)
-    .bind(user_id)
-    .bind(redirect_uri)
-    .bind(code_challenge)
-    .bind(resource)
-    .bind(scope)
-    .execute(pool)
     .await?;
 
-    // 4. Kembalikan code asli kepada pemanggil.
     Ok(code)
 }
 
-// pub async fn validate_authorization_code(
-//     pool: &PgPool,
-//     code: &str
-// ) -> Result<bool,sqlx::Error> {
-
-//     let code hash = hash_authorization_code(code);
-
-//     let record = oauth_authorization_code_repository::find_by_code(pool, &code_hash).await?;
-
-//     return Null
-// }
-
-pub async fn find_authorization_cde(
+pub async fn find_authorization_code(
     pool: &PgPool,
     code: &str,
-) -> Result<Option<crate::models::oauth_authorization_code::AuthorizationCodeRecord>, sqlx::Error> {
+) -> Result<Option<AuthorizationCodeRecord>, sqlx::Error> {
     let code_hash = hash_authorization_code(code);
-
     oauth_authorization_code_repository::find_by_code_hash(pool, &code_hash).await
 }
 
@@ -184,7 +132,7 @@ pub async fn exchange_authorization_code(
         &token_hash,
         record.user_id,
         &record.scope,
-        3600,
+        ACCESS_TOKEN_EXPIRES_IN_SECONDS,
     )
     .await?;
 
@@ -193,4 +141,25 @@ pub async fn exchange_authorization_code(
     }
 
     Ok(Some((access_token, record.scope)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authorization_code_has_expected_entropy_length() {
+        let code = generate_authorization_code();
+        let decoded = URL_SAFE_NO_PAD.decode(code).unwrap();
+
+        assert_eq!(decoded.len(), 32);
+    }
+
+    #[test]
+    fn authorization_code_hash_is_stable() {
+        assert_eq!(
+            hash_authorization_code("sample-code"),
+            hash_authorization_code("sample-code")
+        );
+    }
 }

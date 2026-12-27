@@ -3,36 +3,13 @@ use crate::r#enum::remote_os::RemoteOs;
 use ssh2::Session;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub fn test_connection(config: &ProjectSshConfig) -> Result<String, String> {
-    use std::path::Path;
-
-    // 1. Hubungkan ke SSH.
     let session = connect(config)?;
-
-    // 2. Buka SFTP.
-    let sftp = session
-        .sftp()
-        .map_err(|error| format!("Gagal membuka SFTP: {error}"))?;
-
-    // 3. Periksa root project.
-    let root = Path::new(&config.root);
-
-    let metadata = sftp
-        .stat(root)
-        .map_err(|error| format!("Root project tidak ditemukan: {error}"))?;
-
-    // 4. Pastikan root merupakan direktori.
-    if !metadata.is_dir() {
-        return Err(format!("Root project bukan direktori: {}", config.root));
-    }
-
-    // 5. Koneksi berhasil.
-    Ok(format!(
-        "SSH berhasil. Root project tersedia: {}",
-        config.root
-    ))
+    check_project_root_with_session(&session, &config.root)
+        .map(|_| format!("SSH berhasil. Root project tersedia: {}", config.root))
 }
 
 pub fn connect(config: &ProjectSshConfig) -> Result<Session, String> {
@@ -75,8 +52,6 @@ pub fn connect(config: &ProjectSshConfig) -> Result<Session, String> {
 }
 
 pub fn execute_command(config: &ProjectSshConfig, command: &str) -> Result<String, String> {
-    use std::io::Read;
-
     // 1. Cukup satu koneksi SSH.
     let session = connect(config)?;
 
@@ -158,8 +133,6 @@ pub fn read_project_structure(config: &ProjectSshConfig) -> Result<String, Strin
         depth: usize,
         output: &mut String,
     ) -> Result<(), String> {
-        use std::path::Path;
-
         const MAX_DEPTH: usize = 4;
 
         const IGNORE: &[&str] = &[".git", "target", "node_modules", "__pycache__"];
@@ -234,82 +207,41 @@ pub fn read_project_structure(config: &ProjectSshConfig) -> Result<String, Strin
 }
 
 pub fn check_project_root(config: &ProjectSshConfig) -> Result<String, String> {
-    use std::path::Path;
-
-    // 1. Hubungkan ke SSH.
     let session = connect(config)?;
+    check_project_root_with_session(&session, &config.root)
+}
 
-    // 2. Buka SFTP.
+fn check_project_root_with_session(session: &Session, root_path: &str) -> Result<String, String> {
     let sftp = session
         .sftp()
         .map_err(|error| format!("Gagal membuka SFTP: {error}"))?;
 
-    // 3. Ambil informasi root directory.
-    let root = Path::new(&config.root);
-
+    let root = std::path::Path::new(root_path);
     let metadata = sftp
         .stat(root)
         .map_err(|error| format!("Root directory tidak ditemukan: {error}"))?;
 
-    // 4. Pastikan root merupakan direktori.
     if !metadata.is_dir() {
-        return Err(format!("Path bukan direktori: {}", config.root));
+        return Err(format!("Path bukan direktori: {root_path}"));
     }
 
-    Ok(format!("Root directory tersedia: {}", config.root))
+    Ok(format!("Root directory tersedia: {root_path}"))
 }
 
 pub fn read_file(config: &ProjectSshConfig, file_path: &str) -> Result<String, String> {
-    use std::io::Read;
-    use std::path::{Component, Path};
+    let relative_path = resolve_project_file_path(config, file_path)?;
+    let remote_path = Path::new(&config.root).join(relative_path);
 
-    // 1. Ambil nama project dari root.
-    let project_name = Path::new(&config.root)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or("Nama root project tidak valid")?;
-
-    // 2. Validasi input.
-    if file_path.is_empty() || file_path.starts_with('/') || file_path.contains('\\') {
-        return Err("Invalid file path".to_string());
-    }
-
-    // 3. Pastikan path diawali nama project.
-    let prefix = format!("{}/", project_name);
-
-    let relative_path = file_path
-        .strip_prefix(&prefix)
-        .ok_or_else(|| format!("Path harus diawali dengan: {}", prefix))?;
-
-    // 4. Cegah path traversal.
-    let relative = Path::new(relative_path);
-
-    if relative
-        .components()
-        .any(|component| !matches!(component, Component::Normal(_)))
-    {
-        return Err("Invalid file path".to_string());
-    }
-
-    // 5. Hubungkan ke SSH.
     let session = connect(config)?;
-
-    // 6. Buka SFTP.
     let sftp = session
         .sftp()
         .map_err(|error| format!("Gagal membuka SFTP: {error}"))?;
 
-    // 7. Bentuk remote path.
-    let remote_path = Path::new(&config.root).join(relative);
-
-    // 8. Buka file.
     let mut file = sftp
         .open(&remote_path)
         .map_err(|error| format!("Gagal membuka file: {error}"))?;
 
-    // 9. Baca isi file.
     let mut content = String::new();
-
     file.read_to_string(&mut content)
         .map_err(|error| format!("Gagal membaca isi file: {error}"))?;
 
@@ -321,68 +253,33 @@ pub fn replace_file(
     file_path: &str,
     content: &str,
 ) -> Result<String, String> {
-    use std::io::Write;
-    use std::path::{Component, Path};
+    let relative_path = resolve_project_file_path(config, file_path)?;
+    let remote_path = Path::new(&config.root).join(relative_path);
 
-    // 1. Validasi path.
-    if file_path.is_empty() || file_path.starts_with('/') || file_path.contains('\\') {
-        return Err("Invalid file path".to_string());
-    }
-
-    // 2. Pastikan path diawali nama project.
-    let project_name = Path::new(&config.root)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or("Nama root project tidak valid")?;
-
-    let prefix = format!("{}/", project_name);
-
-    let relative_path = file_path
-        .strip_prefix(&prefix)
-        .ok_or_else(|| format!("Path harus diawali dengan: {}", prefix))?;
-
-    // 3. Cegah path traversal.
-    let relative = Path::new(relative_path);
-
-    if relative
-        .components()
-        .any(|component| !matches!(component, Component::Normal(_)))
-    {
-        return Err("Invalid file path".to_string());
-    }
-
-    // 4. Hubungkan ke SSH.
     let session = connect(config)?;
-
-    // 5. Buka SFTP.
     let sftp = session
         .sftp()
         .map_err(|error| format!("Gagal membuka SFTP: {error}"))?;
-
-    // 6. Pastikan file sudah ada.
-    let remote_path = Path::new(&config.root).join(relative);
 
     let metadata = sftp
         .stat(&remote_path)
         .map_err(|error| format!("File tidak ditemukan: {error}"))?;
 
     if !metadata.is_file() {
-        return Err(format!("Path bukan file: {}", file_path));
+        return Err(format!("Path bukan file: {file_path}"));
     }
 
-    // 7. Buka file untuk mengganti isinya.
     let mut file = sftp
         .create(&remote_path)
         .map_err(|error| format!("Gagal membuka file: {error}"))?;
 
-    // 8. Tulis isi baru.
     file.write_all(content.as_bytes())
         .map_err(|error| format!("Gagal menulis file: {error}"))?;
 
     file.flush()
         .map_err(|error| format!("Gagal menyimpan file: {error}"))?;
 
-    Ok(format!("File berhasil diperbarui: {}", file_path))
+    Ok(format!("File berhasil diperbarui: {file_path}"))
 }
 
 pub fn add_file(
@@ -390,76 +287,78 @@ pub fn add_file(
     file_path: &str,
     content: &str,
 ) -> Result<String, String> {
-    use std::io::Write;
-    use std::path::Path;
+    let relative_path = resolve_project_file_path(config, file_path)?;
+    let remote_path = Path::new(&config.root).join(relative_path);
 
-    // 1. Validasi path.
+    let session = connect(config)?;
+    let sftp = session
+        .sftp()
+        .map_err(|error| format!("Gagal membuka SFTP: {error}"))?;
+
+    let mut file = sftp
+        .open_mode(
+            &remote_path,
+            ssh2::OpenFlags::WRITE | ssh2::OpenFlags::CREATE | ssh2::OpenFlags::EXCLUSIVE,
+            0o644,
+            ssh2::OpenType::File,
+        )
+        .map_err(|error| format!("Gagal membuat file: {error}"))?;
+
+    file.write_all(content.as_bytes())
+        .map_err(|error| format!("Gagal menulis file: {error}"))?;
+
+    file.flush()
+        .map_err(|error| format!("Gagal menyimpan file: {error}"))?;
+
+    Ok(format!("File berhasil dibuat: {file_path}"))
+}
+
+fn resolve_project_file_path(
+    config: &ProjectSshConfig,
+    file_path: &str,
+) -> Result<PathBuf, String> {
+    let project_name = Path::new(&config.root)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| "Nama root project tidak valid".to_string())?;
+
     if file_path.is_empty() || file_path.starts_with('/') || file_path.contains('\\') {
-        return Err("Invalid file path.".to_string());
+        return Err("Invalid file path".to_string());
     }
 
-    // 2. Ambil nama project dari root.
-    let root = config.root.trim_end_matches('/');
-
-    let project_name = root
-        .rsplit('/')
-        .next()
-        .filter(|name| !name.is_empty())
-        .ok_or("Invalid project root.")?;
-
-    // 3. Pastikan path menggunakan prefix nama project.
-    let expected_prefix = format!("{}/", project_name);
-
+    let prefix = format!("{project_name}/");
     let relative_path = file_path
-        .strip_prefix(&expected_prefix)
-        .ok_or("File path must start with project name.")?;
+        .strip_prefix(&prefix)
+        .ok_or_else(|| format!("Path harus diawali dengan: {prefix}"))?;
 
-    // 4. Validasi setiap bagian path.
     let segments: Vec<&str> = relative_path.split('/').collect();
 
     if segments.iter().any(|segment| {
         segment.is_empty() || *segment == "." || *segment == ".." || segment.contains(':')
     }) {
-        return Err("Invalid file path.".to_string());
+        return Err("Invalid file path".to_string());
     }
 
-    // 5. Hubungkan ke SSH.
-    let session = connect(config)?;
+    let relative_path = Path::new(relative_path);
 
-    // 6. Inisialisasi SFTP.
-    let sftp = session
-        .sftp()
-        .map_err(|e| format!("Failed to initialize SFTP: {}", e))?;
+    if relative_path
+        .components()
+        .any(|component| !matches!(component, std::path::Component::Normal(_)))
+    {
+        return Err("Invalid file path".to_string());
+    }
 
-    // 7. Bentuk remote path menggunakan separator '/'.
-    let remote_path_string = format!("{}/{}", root, relative_path);
-    let remote_path = Path::new(&remote_path_string);
-
-    // 8. Buat file secara eksklusif.
-    // Jika file sudah ada, operasi ini akan gagal.
-    let mut file = sftp
-        .open_mode(
-            remote_path,
-            ssh2::OpenFlags::WRITE | ssh2::OpenFlags::CREATE | ssh2::OpenFlags::EXCLUSIVE,
-            0o644,
-            ssh2::OpenType::File,
-        )
-        .map_err(|e| format!("Failed to create file: {}", e))?;
-
-    // 9. Tulis konten.
-    file.write_all(content.as_bytes())
-        .map_err(|e| format!("Failed to write file: {}", e))?;
-
-    file.flush()
-        .map_err(|e| format!("Failed to flush file: {}", e))?;
-
-    Ok(format!("File berhasil dibuat: {}", file_path))
+    Ok(relative_path.to_path_buf())
 }
 
 pub fn detect_remote_os(config: &ProjectSshConfig) -> Result<RemoteOs, String> {
-    use std::io::Read;
-
     let session = connect(config)?;
+    detect_remote_os_from_session(&session)
+}
+
+fn detect_remote_os_from_session(session: &ssh2::Session) -> Result<RemoteOs, String> {
+    use std::io::Read;
 
     // Percobaan pertama: Linux dan macOS.
     let mut channel = session
@@ -511,58 +410,6 @@ pub fn detect_remote_os(config: &ProjectSshConfig) -> Result<RemoteOs, String> {
             .map_err(|error| format!("Gagal membaca status perintah: {error}"))?;
 
         if exit_status == 0 && output.contains("Windows") {
-            return Ok(RemoteOs::Windows);
-        }
-    }
-
-    Ok(RemoteOs::Unknown)
-}
-
-fn detect_remote_os_from_session(session: &ssh2::Session) -> Result<RemoteOs, String> {
-    use std::io::Read;
-
-    // Percobaan pertama: Linux dan macOS.
-    let mut channel = session
-        .channel_session()
-        .map_err(|error| format!("Gagal membuka SSH channel: {error}"))?;
-
-    if channel.exec("uname -s").is_ok() {
-        let mut output = String::new();
-
-        channel
-            .read_to_string(&mut output)
-            .map_err(|error| format!("Gagal membaca hasil deteksi: {error}"))?;
-
-        channel
-            .wait_close()
-            .map_err(|error| format!("Gagal menutup channel: {error}"))?;
-
-        if channel.exit_status().unwrap_or(-1) == 0 {
-            match output.trim() {
-                "Linux" => return Ok(RemoteOs::Linux),
-                "Darwin" => return Ok(RemoteOs::MacOs),
-                _ => {}
-            }
-        }
-    }
-
-    // Percobaan kedua: Windows.
-    let mut channel = session
-        .channel_session()
-        .map_err(|error| format!("Gagal membuka SSH channel: {error}"))?;
-
-    if channel.exec("cmd.exe /c ver").is_ok() {
-        let mut output = String::new();
-
-        channel
-            .read_to_string(&mut output)
-            .map_err(|error| format!("Gagal membaca hasil deteksi Windows: {error}"))?;
-
-        channel
-            .wait_close()
-            .map_err(|error| format!("Gagal menutup channel: {error}"))?;
-
-        if channel.exit_status().unwrap_or(-1) == 0 && output.contains("Windows") {
             return Ok(RemoteOs::Windows);
         }
     }
