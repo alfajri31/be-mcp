@@ -42,9 +42,10 @@ pub fn execute_command(config: &ProjectSshConfig, command: &str) -> Result<Strin
     let session = connect(config)?;
     let remote_os = detect_remote_os_from_session(&session)?;
     let full_command = match remote_os {
-        RemoteOs::Linux | RemoteOs::MacOs => {
-            format!("(cd '{}' && {}) 2>&1", config.root, command)
-        }
+        RemoteOs::Linux => format!("(cd '{}' && {}) 2>&1", config.root, command),
+        // NVM is commonly initialized from ~/.zshrc. SSH channel.exec starts a
+        // non-interactive shell, so load the user's login/interactive Zsh config.
+        RemoteOs::MacOs => format!("zsh -lic \"cd '{}' && {}\" 2>&1", config.root, command),
         RemoteOs::Windows => {
             if config.root.contains('"') {
                 return Err(
