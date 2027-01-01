@@ -447,9 +447,7 @@ fn resolve_project_file_path(
     }) {
         return Err("Invalid file path".to_string());
     }
-    if is_folder_excluded(config, relative_path)
-        || is_folder_contents_excluded(config, relative_path)
-    {
+    if is_folder_excluded(config, relative_path) {
         return Err(format!(
             "Akses ke folder yang dikecualikan tidak diizinkan: {relative_path}"
         ));
@@ -590,7 +588,7 @@ mod tests {
         ));
         assert!(
             resolve_project_file_path(&config, "be-mcp/apps/web/node_modules/package/index.js")
-                .is_err()
+                .is_ok()
         );
     }
 
@@ -603,8 +601,7 @@ mod tests {
             "frontend/node_modules"
         ));
         assert!(
-            resolve_project_file_path(&config, "be-mcp/frontend/node_modules/pkg/index.js")
-                .is_err()
+            resolve_project_file_path(&config, "be-mcp/frontend/node_modules/pkg/index.js").is_ok()
         );
         assert!(
             resolve_project_file_path(&config, "be-mcp/backend/node_modules/pkg/index.js").is_err()
