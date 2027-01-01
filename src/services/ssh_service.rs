@@ -6,41 +6,100 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const DEFAULT_FOLDER_EXCLUDE: &[&str] = &[".git", "target", "node_modules", "__pycache__"];
+const DEFAULT_FOLDER_EXCLUDE: &[&str] = &[".git", "target", "__pycache__"];
 
+fn path_segments(path: &str) -> Vec<&str> {
+    path.split('/').filter(|part| !part.is_empty()).collect()
+}
+
+fn valid_rule_segments(path: &str) -> Option<Vec<&str>> {
+    if path.is_empty() || path.contains('\\') {
+        return None;
+    }
+    let segments: Vec<&str> = path.split('/').collect();
+    if segments.iter().any(|part| {
+        part.is_empty() || *part == "." || *part == ".." || part.contains(':') || part.contains('*')
+    }) {
+        return None;
+    }
+    Some(segments)
+}
+
+// Rules without /* hide the directory itself and everything below it.
 fn is_folder_excluded(config: &ProjectSshConfig, relative_path: &str) -> bool {
-    let path_segments: Vec<&str> = relative_path
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .collect();
+    let segments = path_segments(relative_path);
 
-    if path_segments
+    if segments
         .iter()
         .any(|segment| DEFAULT_FOLDER_EXCLUDE.contains(segment))
     {
         return true;
     }
 
+    // node_modules is excluded by default, but an explicit node_modules/* rule
+    // overrides that default so the directory itself can remain visible.
+    let has_node_modules_contents_rule = config.folder_exclude.iter().any(|configured| {
+        let configured = configured.trim().trim_matches('/');
+        let Some(base_path) = configured.strip_suffix("/*") else {
+            return false;
+        };
+        let Some(base_segments) = valid_rule_segments(base_path) else {
+            return false;
+        };
+        if base_segments.len() == 1 {
+            segments.iter().any(|segment| segment == &base_segments[0])
+        } else {
+            segments.starts_with(&base_segments)
+        }
+    });
+
+    if segments.contains(&"node_modules") && !has_node_modules_contents_rule {
+        return true;
+    }
+
     config.folder_exclude.iter().any(|configured| {
         let configured = configured.trim().trim_matches('/');
-        if configured.is_empty() || configured.contains('\\') {
+        if configured.ends_with("/*") {
             return false;
         }
-
-        let excluded_segments: Vec<&str> = configured.split('/').collect();
-        if excluded_segments
-            .iter()
-            .any(|part| part.is_empty() || *part == "." || *part == ".." || part.contains(':'))
-        {
+        let Some(excluded_segments) = valid_rule_segments(configured) else {
             return false;
-        }
+        };
 
         if excluded_segments.len() == 1 {
-            path_segments
+            segments
                 .iter()
                 .any(|segment| segment == &excluded_segments[0])
         } else {
-            path_segments.starts_with(&excluded_segments)
+            segments.starts_with(&excluded_segments)
+        }
+    })
+}
+
+// Rules ending in /* keep the directory visible but hide its contents.
+fn is_folder_contents_excluded(config: &ProjectSshConfig, relative_path: &str) -> bool {
+    let segments = path_segments(relative_path);
+
+    config.folder_exclude.iter().any(|configured| {
+        let configured = configured.trim().trim_matches('/');
+        let Some(base_path) = configured.strip_suffix("/*") else {
+            return false;
+        };
+        let Some(base_segments) = valid_rule_segments(base_path) else {
+            return false;
+        };
+
+        if segments.len() < base_segments.len() {
+            return false;
+        }
+
+        if base_segments.len() == 1 {
+            segments
+                .iter()
+                .position(|segment| segment == &base_segments[0])
+                .is_some()
+        } else {
+            segments.starts_with(&base_segments)
         }
     })
 }
@@ -192,12 +251,15 @@ pub fn read_project_structure(config: &ProjectSshConfig) -> Result<String, Strin
                 if is_directory { "/" } else { "" }
             ));
             if is_directory {
-                let extension = if is_last { "    " } else { "│   " };
                 let child_relative_path = if relative_directory.is_empty() {
                     name.to_string()
                 } else {
                     format!("{relative_directory}/{name}")
                 };
+                if is_folder_contents_excluded(config, &child_relative_path) {
+                    continue;
+                }
+                let extension = if is_last { "    " } else { "│   " };
                 read_directory(
                     sftp,
                     path,
@@ -385,7 +447,9 @@ fn resolve_project_file_path(
     }) {
         return Err("Invalid file path".to_string());
     }
-    if is_folder_excluded(config, relative_path) {
+    if is_folder_excluded(config, relative_path)
+        || is_folder_contents_excluded(config, relative_path)
+    {
         return Err(format!(
             "Akses ke folder yang dikecualikan tidak diizinkan: {relative_path}"
         ));
@@ -509,6 +573,41 @@ mod tests {
         assert!(
             resolve_project_file_path(&config, "be-mcp/apps/web/node_modules/package/index.js")
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn wildcard_keeps_folder_visible_but_hides_contents() {
+        let config = test_config(vec!["node_modules/*".to_string()]);
+        assert!(!is_folder_excluded(&config, "apps/web/node_modules"));
+        assert!(is_folder_contents_excluded(
+            &config,
+            "apps/web/node_modules"
+        ));
+        assert!(is_folder_contents_excluded(
+            &config,
+            "apps/web/node_modules/package/index.js"
+        ));
+        assert!(
+            resolve_project_file_path(&config, "be-mcp/apps/web/node_modules/package/index.js")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn nested_wildcard_only_matches_configured_location() {
+        let config = test_config(vec!["frontend/node_modules/*".to_string()]);
+        assert!(!is_folder_excluded(&config, "frontend/node_modules"));
+        assert!(is_folder_contents_excluded(
+            &config,
+            "frontend/node_modules"
+        ));
+        assert!(
+            resolve_project_file_path(&config, "be-mcp/frontend/node_modules/pkg/index.js")
+                .is_err()
+        );
+        assert!(
+            resolve_project_file_path(&config, "be-mcp/backend/node_modules/pkg/index.js").is_err()
         );
     }
 }
