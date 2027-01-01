@@ -8,6 +8,8 @@ pub struct ProjectSshConfig {
     pub username: String,
     pub password: String,
     pub root: String,
+    /// Directory names excluded from project browsing and file operations.
+    pub folder_exclude: Vec<String>,
 }
 
 #[derive(Default)]
@@ -39,6 +41,13 @@ impl ProjectRegistry {
             let username = read_env(&format!("PROJECT_{project_key}_USER"))?;
             let password = read_env(&format!("PROJECT_{project_key}_PASSWORD"))?;
             let root = read_env(&format!("PROJECT_{project_key}_ROOT"))?;
+            let folder_exclude = env::var(format!("PROJECT_{project_key}_FOLDER_EXCLUDE"))
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+                .collect();
 
             projects.insert(
                 project_name,
@@ -48,6 +57,7 @@ impl ProjectRegistry {
                     username,
                     password,
                     root,
+                    folder_exclude,
                 },
             );
         }

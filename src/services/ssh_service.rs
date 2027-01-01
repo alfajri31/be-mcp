@@ -6,6 +6,45 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+const DEFAULT_FOLDER_EXCLUDE: &[&str] = &[".git", "target", "node_modules", "__pycache__"];
+
+fn is_folder_excluded(config: &ProjectSshConfig, relative_path: &str) -> bool {
+    let path_segments: Vec<&str> = relative_path
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+
+    if path_segments
+        .iter()
+        .any(|segment| DEFAULT_FOLDER_EXCLUDE.contains(segment))
+    {
+        return true;
+    }
+
+    config.folder_exclude.iter().any(|configured| {
+        let configured = configured.trim().trim_matches('/');
+        if configured.is_empty() || configured.contains('\\') {
+            return false;
+        }
+
+        let excluded_segments: Vec<&str> = configured.split('/').collect();
+        if excluded_segments
+            .iter()
+            .any(|part| part.is_empty() || *part == "." || *part == ".." || part.contains(':'))
+        {
+            return false;
+        }
+
+        if excluded_segments.len() == 1 {
+            path_segments
+                .iter()
+                .any(|segment| segment == &excluded_segments[0])
+        } else {
+            path_segments.starts_with(&excluded_segments)
+        }
+    })
+}
+
 pub fn test_connection(config: &ProjectSshConfig) -> Result<String, String> {
     let session = connect(config)?;
     check_project_root_with_session(&session, &config.root)
@@ -99,11 +138,12 @@ pub fn read_project_structure(config: &ProjectSshConfig) -> Result<String, Strin
         sftp: &ssh2::Sftp,
         directory: &Path,
         prefix: &str,
+        relative_directory: &str,
         depth: usize,
         output: &mut String,
+        config: &ProjectSshConfig,
     ) -> Result<(), String> {
         const MAX_DEPTH: usize = 4;
-        const IGNORE: &[&str] = &[".git", "target", "node_modules", "__pycache__"];
         if depth >= MAX_DEPTH {
             return Ok(());
         }
@@ -112,10 +152,18 @@ pub fn read_project_structure(config: &ProjectSshConfig) -> Result<String, Strin
             .map_err(|error| format!("Gagal membaca direktori: {error}"))?;
         let mut entries: Vec<_> = entries
             .into_iter()
-            .filter(|(path, _)| {
+            .filter(|(path, stat)| {
                 path.file_name()
                     .and_then(|name| name.to_str())
-                    .map(|name| !IGNORE.contains(&name) && !name.starts_with(".env"))
+                    .map(|name| {
+                        let relative_path = if relative_directory.is_empty() {
+                            name.to_string()
+                        } else {
+                            format!("{relative_directory}/{name}")
+                        };
+                        !(stat.is_dir() && is_folder_excluded(config, &relative_path))
+                            && !name.starts_with(".env")
+                    })
                     .unwrap_or(false)
             })
             .collect();
@@ -145,19 +193,26 @@ pub fn read_project_structure(config: &ProjectSshConfig) -> Result<String, Strin
             ));
             if is_directory {
                 let extension = if is_last { "    " } else { "│   " };
+                let child_relative_path = if relative_directory.is_empty() {
+                    name.to_string()
+                } else {
+                    format!("{relative_directory}/{name}")
+                };
                 read_directory(
                     sftp,
                     path,
                     &format!("{}{}", prefix, extension),
+                    &child_relative_path,
                     depth + 1,
                     output,
+                    config,
                 )?;
             }
         }
         Ok(())
     }
 
-    read_directory(&sftp, &root, "", 0, &mut output)?;
+    read_directory(&sftp, &root, "", "", 0, &mut output, config)?;
     Ok(output)
 }
 
@@ -330,6 +385,11 @@ fn resolve_project_file_path(
     }) {
         return Err("Invalid file path".to_string());
     }
+    if is_folder_excluded(config, relative_path) {
+        return Err(format!(
+            "Akses ke folder yang dikecualikan tidak diizinkan: {relative_path}"
+        ));
+    }
     let relative_path = Path::new(relative_path);
     if relative_path
         .components()
@@ -387,4 +447,68 @@ fn detect_remote_os_from_session(session: &ssh2::Session) -> Result<RemoteOs, St
         }
     }
     Ok(RemoteOs::Unknown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config(folder_exclude: Vec<String>) -> ProjectSshConfig {
+        ProjectSshConfig {
+            host: "localhost".to_string(),
+            port: 22,
+            username: "test".to_string(),
+            password: "test".to_string(),
+            root: "/workspace/be-mcp".to_string(),
+            folder_exclude,
+        }
+    }
+
+    #[test]
+    fn rejects_configured_excluded_folder() {
+        let config = test_config(vec!["vendor".to_string(), "dist".to_string()]);
+        let result = resolve_project_file_path(&config, "be-mcp/vendor/library/file.rs");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_default_excluded_folder() {
+        let config = test_config(Vec::new());
+        let result = resolve_project_file_path(&config, "be-mcp/target/debug/file");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn allows_path_outside_excluded_folders() {
+        let config = test_config(vec!["vendor".to_string()]);
+        let result = resolve_project_file_path(&config, "be-mcp/src/main.rs");
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn rejects_configured_nested_relative_path() {
+        let config = test_config(vec!["frontend/node_modules".to_string()]);
+        assert!(
+            resolve_project_file_path(&config, "be-mcp/frontend/node_modules/package/index.js")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn allows_same_folder_name_in_different_location() {
+        let config = test_config(vec!["frontend/vendor_cache".to_string()]);
+        assert!(
+            resolve_project_file_path(&config, "be-mcp/backend/vendor_cache/package/index.js")
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn rejects_global_folder_name_at_any_depth() {
+        let config = test_config(vec!["node_modules".to_string()]);
+        assert!(
+            resolve_project_file_path(&config, "be-mcp/apps/web/node_modules/package/index.js")
+                .is_err()
+        );
+    }
 }
